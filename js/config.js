@@ -6,5 +6,5 @@
 window.AGON_CONFIG = {
   supabaseUrl: 'https://fphfkitfcphkoehmtguf.supabase.co',
   supabaseKey: 'sb_publishable_QUrCILAUywzItdvEVLPAnA_9vEs_dGk',
-  contact: '', // adresse e-mail de contact affichée dans la politique de confidentialité
+  contact: 'agon.app.contact@gmail.com', // adresse e-mail de contact affichée dans la politique de confidentialité
 };
