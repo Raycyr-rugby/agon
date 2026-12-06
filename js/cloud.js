@@ -33,6 +33,12 @@
     if (c === 'weak_password' || m.includes('password should')) return 'Mot de passe trop faible : 8 caractères minimum, avec des lettres et des chiffres.';
     if (c === 'same_password') return 'Le nouveau mot de passe doit être différent de l’ancien.';
     if (c === 'email_address_invalid' || m.includes('invalid email') || m.includes('unable to validate email')) return 'Adresse e-mail invalide.';
+    if (m.includes('team_not_found')) return 'Code d’équipe inconnu. Vérifie-le auprès de ton préparateur physique.';
+    if (m.includes('own_team')) return 'C’est le code de ta propre équipe : tu en es le préparateur.';
+    if (m.includes('too many teams')) return 'Maximum 10 équipes par préparateur.';
+    if (c === '42501' || m.includes('row-level security')) return 'Action non autorisée.';
+    if (m.includes('payload too large') || m.includes('exceeded the maximum')) return 'Fichier trop lourd (10 Mo maximum).';
+    if (m.includes('mime type') || m.includes('invalid_mime')) return 'Type de fichier refusé : PDF, photo (JPG, PNG) ou texte.';
     if ((err && err.status === 429) || c.includes('rate_limit')) return 'Trop de tentatives ou d’e-mails envoyés. Réessaie dans quelques minutes.';
     if (err && (err.status === 401 || err.status === 403)) return 'Session expirée. Reconnecte-toi.';
     return 'Erreur du serveur' + (err && err.message ? ' : ' + err.message : '.');
@@ -157,8 +163,78 @@
     },
   };
 
+  /* ---------- Équipes : préparateur physique et joueurs ---------- */
+  const enc = encodeURIComponent;
+  const one = rows => (rows && rows[0]) || null;
+  const BUCKET = 'team-docs';
+  const storagePath = p => p.split('/').map(enc).join('/');
+  async function rawFetch(path, opts) {
+    const t = await accessToken();
+    const headers = Object.assign({ apikey: CFG.supabaseKey }, t ? { Authorization: 'Bearer ' + t } : {}, opts.headers || {});
+    let r;
+    try { r = await fetch(BASE + path, { method: opts.method || 'GET', headers, body: opts.body, cache: 'no-store' }); }
+    catch (e) { const err = new Error('offline'); err.offline = true; throw err; }
+    if (!r.ok) {
+      let j = null; try { j = await r.json(); } catch (e) { /* pas de JSON */ }
+      const err = new Error((j && (j.message || j.error)) || ('HTTP ' + r.status)); err.status = r.status; err.code = j && (j.error || j.code); throw err;
+    }
+    return r;
+  }
+  const team = {
+    // Préparateur
+    async myTeams() { return (await call('/rest/v1/teams?select=*&coach_id=eq.' + uid() + '&order=created_at')) || []; },
+    async createTeam(name, club, coachName) { return call('/rest/v1/rpc/create_team', { method: 'POST', body: { p_name: name, p_club: club || '', p_coach_name: coachName || '' } }); },
+    async renameTeam(id, fields) { await call('/rest/v1/teams?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: fields }); },
+    async newCode(id) { return call('/rest/v1/rpc/new_team_code', { method: 'POST', body: { p_team: id } }); },
+    async deleteTeam(id) { await call('/rest/v1/teams?id=eq.' + id, { method: 'DELETE' }); },
+    async members(teamId) { return (await call('/rest/v1/team_members?select=*&team_id=eq.' + teamId + '&order=display_name')) || []; },
+    async removeMember(teamId, userId) { await call('/rest/v1/team_members?team_id=eq.' + teamId + '&user_id=eq.' + userId, { method: 'DELETE' }); },
+    async progress(teamId) { return (await call('/rest/v1/player_progress?select=*&team_id=eq.' + teamId)) || []; },
+    async notesFor(teamId, playerId) { return (await call('/rest/v1/coach_notes?select=*&team_id=eq.' + teamId + '&player_id=eq.' + playerId + '&order=created_at.desc&limit=50')) || []; },
+    async addNote(teamId, playerId, body) {
+      return one(await call('/rest/v1/coach_notes', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { team_id: teamId, player_id: playerId, author_id: uid(), body } }));
+    },
+    async deleteNote(id) { await call('/rest/v1/coach_notes?id=eq.' + id, { method: 'DELETE' }); },
+    async saveDoc(doc) {
+      const body = Object.assign({}, doc, { updated_at: new Date().toISOString() });
+      if (doc.id) return one(await call('/rest/v1/team_docs?id=eq.' + doc.id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body }));
+      delete body.id;
+      return one(await call('/rest/v1/team_docs', { method: 'POST', headers: { Prefer: 'return=representation' }, body }));
+    },
+    async deleteDoc(id) { await call('/rest/v1/team_docs?id=eq.' + id, { method: 'DELETE' }); },
+    async uploadFile(teamId, file) {
+      const safe = String(file.name || 'document').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
+      const path = teamId + '/' + Date.now().toString(36) + '-' + safe;
+      await rawFetch('/storage/v1/object/' + BUCKET + '/' + storagePath(path), { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' }, body: file });
+      return path;
+    },
+    async removeFiles(paths) {
+      if (!paths.length) return;
+      await rawFetch('/storage/v1/object/' + BUCKET, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: paths }) });
+    },
+    // Préparateur et joueur
+    async docs(teamId) { return (await call('/rest/v1/team_docs?select=*&team_id=eq.' + teamId + '&order=updated_at.desc')) || []; },
+    async fileBlob(path) { return (await rawFetch('/storage/v1/object/authenticated/' + BUCKET + '/' + storagePath(path), {})).blob(); },
+    // Joueur
+    async join(code, name) { return call('/rest/v1/rpc/join_team', { method: 'POST', body: { p_code: code, p_name: name } }); },
+    async myMemberships() { return (await call('/rest/v1/team_members?select=*,teams(id,name,club,coach_name)&user_id=eq.' + uid())) || []; },
+    async updateMembership(teamId, fields) { await call('/rest/v1/team_members?team_id=eq.' + teamId + '&user_id=eq.' + uid(), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: fields }); },
+    async leave(teamId) { await call('/rest/v1/team_members?team_id=eq.' + teamId + '&user_id=eq.' + uid(), { method: 'DELETE' }); },
+    async pushProgress(teamId, summary) {
+      await call('/rest/v1/player_progress?on_conflict=team_id,user_id', {
+        method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: { team_id: teamId, user_id: uid(), summary, updated_at: new Date().toISOString() },
+      });
+    },
+    async myNotes() { return (await call('/rest/v1/coach_notes?select=*&player_id=eq.' + uid() + '&order=created_at.desc&limit=30')) || []; },
+    async markRead(ids) {
+      if (!ids.length) return;
+      await call('/rest/v1/coach_notes?id=in.(' + ids.join(',') + ')', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { read_at: new Date().toISOString() } });
+    },
+  };
+
   RC.cloud = {
-    enabled, auth, data, message,
+    enabled, auth, data, team, message,
     get session() { return session; },
     get user() { return session && session.user; },
   };

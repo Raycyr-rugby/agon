@@ -16,7 +16,9 @@ Ouvrir ensuite http://localhost:8765.
 |---|---|
 | `js/exercises.js` | Bibliothèque d'exercices : description, consignes, sécurité, contrainte par zone du corps (0-3) |
 | `js/engine.js` | Moteur : phases de saison, semaine type, construction des séances, blessures, récupération, nutrition |
-| `js/app.js` | Interface : questionnaire, Aujourd'hui, Semaine, Séance, Suivi, Profil |
+| `js/app.js` | Interface : choix du rôle, questionnaire, Aujourd'hui, Semaine, Séance, Suivi, Équipe, Profil ; écrans du préparateur physique |
+| `js/team.js` | Résumé de progression partagé avec le préparateur (si le joueur l'accepte) et alertes |
+| `js/cloud.js` | Compte, synchronisation, équipes, documents et fichiers (Supabase) |
 | `sw.js` | Fonctionnement hors ligne. Changer `CACHE` à chaque mise à jour |
 
 ## Règles principales du moteur
@@ -33,6 +35,20 @@ Ouvrir ensuite http://localhost:8765.
 - Douleur ≥ 4/10 hors blessure déclarée : la zone est ménagée 7 jours (stade rééducation ; ≥ 7/10, ou ≥ 5/10 après un choc : stade aigu). Une note de 0 à 3 au check-in du matin lève la restriction. La douleur peut être transformée en blessure.
 - Charge = RPE × minutes (sRPE). Charge des 7 jours > 1,5 × la moyenne des 4 semaines (après 3 semaines de données) : séances perso allégées.
 - Entraînement d'équipe d'effort ≥ 8 ou à plein contact : la séance de force ou de vitesse du lendemain est allégée.
+
+## Joueur ou préparateur physique
+Au démarrage (« Commencer »), l'utilisateur choisit son rôle ; il peut changer plus tard dans le Profil.
+
+**Préparateur physique** (compte obligatoire) – onglets Équipe, Documents, Profil :
+- Crée une ou plusieurs équipes ; chaque équipe a un code à 6 caractères (bouton « Inviter les joueurs » : message prêt à envoyer dans le groupe de l'équipe). « Nouveau code » rend l'ancien inutilisable.
+- **Documents** : programmes (même format que le programme importé : texte ou CSV, vérification des exercices reconnus) et documents à consulter (texte, PDF ou photo, 10 Mo max). Destinataires : toute l'équipe, avants ou trois-quarts.
+- **Suivi** des joueurs qui l'acceptent : forme du jour, charge (sRPE, rapport aigu/chronique), assiduité, charges max estimées, tests, blessures, séances des 6 dernières semaines. Alertes triées : forme basse, charge en pic, douleur ≥ 6/10, blessure, inactivité > 7 jours.
+- **Conseils** : messages au joueur (lu / non lu), seulement aux joueurs qui partagent leur suivi.
+
+**Joueur** – étape « Ton équipe » du questionnaire, ou Profil → Mon équipe :
+- Rejoint avec le code. Le préparateur voit seulement son prénom, sauf s'il coche « mon préparateur peut voir ma progression » (`js/team.js` : liste exacte des champs). Décocher efface le suivi partagé.
+- « Suivre ce programme » : le programme du préparateur remplace le programme importé (l'ancien est gardé et revient si le joueur arrête). Il est adapté à chaque joueur par le moteur du programme importé : % convertis avec ses maxima, exercices incompatibles avec ses blessures signalés et remplacés, bloc de soins, alertes veille/lendemain de match, compléments manquants. Modifié par le préparateur : mis à jour automatiquement.
+- Conseils reçus : carte sur « Aujourd'hui » et onglet Équipe (pastille si non lu).
 
 ## Comptes et base d'apprentissage (Supabase)
 - Mise en place : voir `SUPABASE.md`. Sans configuration (`js/config.js` vide), l'app fonctionne sans compte.

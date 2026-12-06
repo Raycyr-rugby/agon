@@ -11,7 +11,9 @@ Ces étapes se font une seule fois, dans le tableau de bord Supabase (https://su
 ## 2. Créer les tables et les règles d'accès
 1. Menu **SQL Editor** → **New query**.
 2. Colle tout le contenu de `supabase/schema.sql`, puis **Run**. Résultat attendu : « Success. No rows returned ».
-3. Contrôle : **Table Editor** montre `user_state`, `research_consent`, `research_events`, chacune avec le badge « RLS enabled ».
+3. Contrôle : **Table Editor** montre `user_state`, `research_consent`, `research_events`, `teams`, `team_members`, `team_docs`,
+   `player_progress`, `coach_notes`, chacune avec le badge « RLS enabled ». **Storage** montre le dossier privé `team-docs` (fichiers des préparateurs, 10 Mo max).
+4. **Mise à jour de l'app** (équipes et préparateur physique) : relancer simplement tout le fichier `supabase/schema.sql`. Le script ne touche pas aux données existantes.
 
 ## 3. Réglages de connexion (menu Authentication)
 1. **Sign In / Providers → Email** :
