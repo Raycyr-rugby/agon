@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0b1220"/>
+  <ellipse cx="256" cy="256" rx="190" ry="120" transform="rotate(-35 256 256)" fill="#22c55e"/>
+  <path d="M170 342 L342 170" stroke="#0b1220" stroke-width="14" stroke-linecap="round"/>
+  <path d="M220 262 l30 30 M244 238 l30 30 M268 214 l30 30" stroke="#0b1220" stroke-width="12" stroke-linecap="round"/>
+</svg>
