@@ -37,7 +37,9 @@
   }
   function save() {
     if (state.profile) state.profile.flags = RC.painFlags(state, D.today());
+    state.updatedAt = new Date().toISOString();
     localStorage.setItem(STORAGE_NAME, JSON.stringify(state));
+    scheduleSync();
   }
 
   /* ================= OUTILS ================= */
@@ -61,6 +63,195 @@
     const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
   }
+
+  /* ================= COMPTE ET SYNCHRONISATION ================= */
+  const CL = RC.cloud;
+  const PENDING_SHARE = 'agon.pendingShare'; // choix de partage fait à l'inscription, appliqué à la 1re connexion
+  let syncTimer = null, syncing = false, lastPull = 0;
+  const syncInfo = { status: '', at: null, msg: '' };
+
+  function scheduleSync(delay) {
+    if (!CL || !CL.enabled || !CL.user) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncNow, delay == null ? 2500 : delay);
+  }
+  async function syncNow() {
+    if (!CL.enabled || !CL.user || syncing) return;
+    syncing = true;
+    try {
+      state.owner = CL.user.id;
+      await CL.data.push(state);
+      if (state.share && state.sharePid) await pushResearch();
+      Object.assign(syncInfo, { status: 'ok', at: new Date(), msg: '' });
+      localStorage.setItem(STORAGE_NAME, JSON.stringify(state));
+    } catch (e) {
+      Object.assign(syncInfo, { status: e.offline ? 'offline' : 'error', msg: CL.message(e) });
+    } finally { syncing = false; }
+  }
+  async function pushResearch() {
+    const rows = RC.research.pending(state);
+    if (!rows.length) return;
+    await CL.data.pushResearch(state.sharePid, rows);
+    state.researchSent = state.researchSent || {};
+    rows.forEach(r => { state.researchSent[r.ref] = r.sig; });
+  }
+
+  // Après la connexion (ou au démarrage) : réunir les données du téléphone et celles du compte.
+  async function afterSignIn() {
+    const u = CL.user; if (!u) return;
+    let remote = null;
+    try { remote = await CL.data.pull(); lastPull = Date.now(); }
+    catch (e) { if (!e.offline) toast(CL.message(e)); return; }
+    const useRemote = () => { localStorage.setItem(STORAGE_NAME, JSON.stringify(remote.data)); state = load(); };
+    const fresh = () => { localStorage.removeItem(STORAGE_NAME); state = load(); };
+    const localHas = !!state.onboarded;
+    if (remote && remote.data) {
+      if (state.owner === u.id) { if (String(remote.data.updatedAt || '') > String(state.updatedAt || '')) useRemote(); }
+      else if (state.owner) useRemote(); // données d'un autre compte sur ce téléphone
+      else if (!localHas) useRemote();
+      else if (confirm('Ce téléphone contient déjà des données, et ton compte aussi.\n\nOK : garder les données du compte.\nAnnuler : garder celles du téléphone (elles remplacent celles du compte).')) useRemote();
+    } else if (state.owner && state.owner !== u.id) fresh();
+    state.owner = u.id;
+    // Choix de partage fait à l'inscription.
+    try {
+      const pend = localStorage.getItem(PENDING_SHARE);
+      if (pend === '1') await CL.data.setShare(true);
+      localStorage.removeItem(PENDING_SHARE);
+      const c = await CL.data.consent();
+      state.share = !!(c && c.share); state.sharePid = c && c.share ? c.pid : null;
+    } catch (e) { /* le partage sera vérifié à la prochaine connexion */ }
+    localStorage.setItem(STORAGE_NAME, JSON.stringify(state));
+    render();
+    syncNow();
+  }
+
+  async function setShareChoice(on) {
+    try {
+      const c = await CL.data.setShare(on);
+      state.share = !!(c && c.share); state.sharePid = c && c.share ? c.pid : null; state.researchSent = {};
+      save(); if (on) syncNow();
+      toast(on ? 'Merci ! Partage activé.' : 'Partage désactivé. Les données déjà partagées sont supprimées.');
+    } catch (e) { toast(CL.message(e)); }
+    render();
+  }
+
+  const localErr = m => Object.assign(new Error(m), { local: true });
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function checkPassword(a, b) {
+    if (a.length < 8) throw localErr('Mot de passe trop court : 8 caractères minimum.');
+    if (!/[a-zA-Z]/.test(a) || !/\d/.test(a)) throw localErr('Le mot de passe doit contenir des lettres et des chiffres.');
+    if (a !== b) throw localErr('Les deux mots de passe ne sont pas identiques.');
+  }
+
+  async function authAction(kind) {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    const email = v('a-email').trim().toLowerCase();
+    if (email) ui.authEmail = email; // garder l'adresse saisie si une erreur s'affiche
+    ui.authMsg = ''; ui.authInfo = '';
+    const btn = app.querySelector('form button[type=submit]');
+    if (btn) { btn.disabled = true; btn.textContent = 'Patiente…'; }
+    try {
+      if (kind === 'login') {
+        if (!email || !v('a-pass')) throw localErr('Entre ton e-mail et ton mot de passe.');
+        await CL.auth.signIn(email, v('a-pass'));
+        ui.auth = null; await afterSignIn();
+      } else if (kind === 'signup') {
+        if (!EMAIL_RE.test(email)) throw localErr('Adresse e-mail invalide.');
+        checkPassword(v('a-pass'), v('a-pass2'));
+        if (!document.getElementById('a-terms').checked) throw localErr('Coche la case sur l’enregistrement de tes données pour créer le compte.');
+        localStorage.setItem(PENDING_SHARE, document.getElementById('a-share').checked ? '1' : '0');
+        const r = await CL.auth.signUp(email, v('a-pass'));
+        ui.authEmail = email;
+        if (r.session) { ui.auth = null; await afterSignIn(); } else ui.auth = 'confirm';
+      } else if (kind === 'forgot') {
+        if (!EMAIL_RE.test(email)) throw localErr('Entre l’adresse e-mail de ton compte.');
+        await CL.auth.recover(email);
+        ui.authEmail = email; ui.auth = 'sent';
+      } else if (kind === 'reset') {
+        checkPassword(v('a-pass'), v('a-pass2'));
+        await CL.auth.updatePassword(v('a-pass'));
+        ui.auth = null; toast('Mot de passe enregistré ✓'); await afterSignIn();
+      }
+    } catch (e) { ui.authMsg = e.local ? e.message : CL.message(e); }
+    render();
+  }
+
+  function renderAuth() {
+    const mode = ui.auth || 'login';
+    const msg = (ui.authMsg ? `<div class="card warn small">${h(ui.authMsg)}</div>` : '') + (ui.authInfo ? `<div class="card info small">${h(ui.authInfo)}</div>` : '');
+    const mail = `<label>E-mail<input id="a-email" type="email" autocomplete="email" inputmode="email" value="${h(ui.authEmail || '')}" required></label>`;
+    const link = (m, txt) => `<button type="button" class="link" data-action="auth-mode" data-m="${m}">${txt}</button>`;
+    let body;
+    if (mode === 'login') body = `<h2>Connexion</h2><form data-form="login">${mail}
+        <label>Mot de passe<input id="a-pass" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="btn big">Se connecter</button></form>
+        <p class="center">${link('forgot', 'Mot de passe oublié ?')}</p>
+        <p class="center small muted">Pas encore de compte ? ${link('signup', 'Créer un compte')}</p>`;
+    else if (mode === 'signup') body = `<h2>Créer un compte</h2><form data-form="signup">${mail}
+        <label>Mot de passe <span class="small muted">(8 caractères minimum, lettres et chiffres)</span><input id="a-pass" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>Confirme le mot de passe<input id="a-pass2" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label class="inline check-line"><input type="checkbox" id="a-terms"><span>J’accepte que mes données, y compris de santé (blessures, douleurs, forme), soient enregistrées dans mon compte pour faire fonctionner l’app. <a href="privacy.html" target="_blank" rel="noopener">Politique de confidentialité</a></span></label>
+        <label class="inline check-line"><input type="checkbox" id="a-share"><span><b>Facultatif</b> : je partage mes données pseudonymisées (sans nom, e-mail ni texte libre) pour améliorer les programmes. Modifiable à tout moment dans le Profil. <a href="privacy.html#partage" target="_blank" rel="noopener">Détail</a></span></label>
+        <button type="submit" class="btn big">Créer mon compte</button></form>
+        <p class="center small muted">Déjà un compte ? ${link('login', 'Se connecter')}</p>`;
+    else if (mode === 'forgot') body = `<h2>Mot de passe oublié</h2><p class="small">Entre l’adresse de ton compte : tu recevras un lien pour choisir un nouveau mot de passe.</p>
+        <form data-form="forgot">${mail}<button type="submit" class="btn big">Envoyer le lien</button></form>
+        <p class="center">${link('login', '← Retour à la connexion')}</p>`;
+    else if (mode === 'sent') body = `<h2>E-mail envoyé</h2><p>Si un compte existe pour <b>${h(ui.authEmail)}</b>, un e-mail avec un lien vient de partir. Le lien est valable 1 heure. Pense à regarder dans les spams.</p>
+        <p class="small muted">Ouvre le lien sur ce téléphone : l’app s’ouvre sur l’écran « Nouveau mot de passe ».</p>
+        <p class="center">${link('login', '← Retour à la connexion')}</p>`;
+    else if (mode === 'confirm') body = `<h2>Confirme ton adresse</h2><p>Compte créé. Un e-mail de confirmation est parti à <b>${h(ui.authEmail)}</b>. Clique sur le lien qu’il contient : l’app s’ouvre et te connecte.</p>
+        <p class="small muted">Rien reçu après quelques minutes ? Regarde dans les spams.</p>
+        <p class="center">${link('login', 'J’ai confirmé : me connecter')}</p>`;
+    else body = `<h2>Nouveau mot de passe</h2><form data-form="reset">
+        <label>Nouveau mot de passe <span class="small muted">(8 caractères minimum, lettres et chiffres)</span><input id="a-pass" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>Confirme le mot de passe<input id="a-pass2" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit" class="btn big">Enregistrer</button></form>
+        ${CL.user && state.onboarded ? `<p class="center">${link('cancel', 'Annuler')}</p>` : ''}`;
+    return `<section class="authpage"><div class="auth-photo"></div>
+      <div class="auth-box"><h1 class="logo">${APP_NAME}</h1><p class="tagline">Ton préparateur physique de poche.</p>${msg}<div class="card">${body}</div>
+      <p class="hint center">Tes données sont protégées : chaque compte ne peut lire que ses propres données. <a href="privacy.html" target="_blank" rel="noopener">Confidentialité</a></p></div></section>`;
+  }
+
+  function accountCard() {
+    if (!CL.enabled || !CL.user) return '';
+    const st = { ok: 'Synchronisé' + (syncInfo.at ? ' à ' + syncInfo.at.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }) : ''), offline: 'Hors ligne : synchronisation au retour du réseau.', error: 'Synchronisation impossible : ' + syncInfo.msg }[syncInfo.status] || 'Synchronisation automatique.';
+    return `<div class="card"><h2>Compte</h2><p>Connecté : <b>${h(CL.user.email)}</b></p><p class="small muted">${h(st)}</p>
+      <label class="inline check-line"><input type="checkbox" id="share-toggle" ${chk(state.share)}><span>Partager mes données pseudonymisées pour améliorer les programmes</span></label>
+      <p class="hint">Sans nom, e-mail ni texte libre. <a href="privacy.html#partage" target="_blank" rel="noopener">Ce qui est partagé</a>. Si tu décoches, les données déjà partagées sont supprimées.</p>
+      <div class="row"><button class="btn secondary" data-action="change-pass">Changer le mot de passe</button><button class="btn secondary" data-action="logout">Se déconnecter</button></div>
+      <button class="btn danger" data-action="delete-account">Supprimer mon compte</button></div>`;
+  }
+
+  async function logout() {
+    if (!confirm('Se déconnecter ? Les données de ce téléphone seront effacées. Elles restent dans ton compte.')) return;
+    clearTimeout(syncTimer);
+    try { await CL.data.push(state); }
+    catch (e) { if (!confirm('Synchronisation impossible (' + CL.message(e) + ')\nLes dernières modifications seront perdues. Se déconnecter quand même ?')) return; }
+    await CL.auth.signOut();
+    localStorage.removeItem(STORAGE_NAME); state = load();
+    Object.assign(ui, { tab: 'today', step: 0, auth: 'login', authMsg: '', authInfo: '' });
+    render();
+  }
+
+  async function deleteAccount() {
+    const ok = prompt('Supprimer le compte efface toutes tes données (compte, téléphone et données partagées). Cette action est définitive.\n\nPour confirmer, écris SUPPRIMER :');
+    if (ok !== 'SUPPRIMER') return;
+    try { await CL.data.deleteAccount(); }
+    catch (e) { toast(CL.message(e)); return; }
+    clearTimeout(syncTimer);
+    localStorage.removeItem(STORAGE_NAME); state = load();
+    Object.assign(ui, { tab: 'today', step: 0, auth: 'login', authMsg: '', authInfo: 'Compte supprimé. Toutes tes données ont été effacées.' });
+    render();
+  }
+
+  window.addEventListener('agon-signed-out', () => { ui.auth = 'login'; ui.authMsg = 'Session expirée. Reconnecte-toi.'; render(); });
+  window.addEventListener('online', () => scheduleSync(500));
+  document.addEventListener('visibilitychange', () => {
+    if (!CL.enabled || !CL.user) return;
+    if (document.hidden) { clearTimeout(syncTimer); syncNow(); }
+    else if (Date.now() - lastPull > 5 * 60 * 1000) afterSignIn(); // données modifiées sur un autre appareil
+  });
 
   /* ================= INSTALLATION SUR LE TÉLÉPHONE ================= */
   let installEvt = null; // proposé par Chrome / Edge / Samsung Internet sur Android
@@ -822,7 +1013,8 @@
       ${sec('Alimentation', 'recovery', `<p>Score : <b>${n.score}/${RC.NUTRI_Q.length}</b></p><ul class="tips"><li>${h(n.protein)}</li>${n.tips.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
       ${sec('Expérience & charges', 5, `<p>Squat ${h(p.maxes.squat || '—')} kg · Développé couché ${h(p.maxes.bench || '—')} kg · Soulevé de terre ${h(p.maxes.deadlift || '—')} kg · Tractions ${h(p.maxes.pullups || '—')}</p>`)}
       <div class="card"><h2>Bibliothèque d'exercices</h2><button class="btn secondary" data-action="library">Ouvrir la bibliothèque (${RC.EXOS.length} exercices)</button></div>
-      <div class="card"><h2>Données</h2><p class="hint">Les données restent sur ce téléphone. Exportez une sauvegarde régulièrement.</p>
+      ${accountCard()}
+      <div class="card"><h2>Données</h2><p class="hint">${CL.enabled && CL.user ? 'Tes données sont enregistrées dans ton compte et sur ce téléphone. Tu peux aussi exporter une copie.' : 'Les données restent sur ce téléphone. Exportez une sauvegarde régulièrement.'}</p>
         <div class="row"><button class="btn secondary" data-action="export">Exporter</button><label class="btn secondary">Importer<input type="file" accept="application/json" id="import" hidden></label></div>
         <button class="btn danger" data-action="reset">Tout effacer</button></div>
       <div class="card small"><h2>Références</h2><ul class="tips">
@@ -848,6 +1040,7 @@
 
   /* ================= RENDU ================= */
   function render() {
+    if (CL.enabled && (!CL.user || ui.auth === 'reset')) { app.innerHTML = renderAuth(); nav(false); return; }
     if (!state.onboarded || ui.editing) { app.innerHTML = renderOnboarding(); nav(false); return; }
     let html = '';
     if (ui.tab === 'today') html = renderToday();
@@ -887,7 +1080,12 @@
     else if (t.id === 'i-stage') { document.getElementById('i-stage-desc').textContent = RC.STAGE[t.value].desc; }
     else if (t.id === 't-test') { document.getElementById('t-proto').textContent = RC.TESTS.find(x => x.id === t.value).protocol; }
   });
+  document.addEventListener('submit', ev => {
+    const f = ev.target.closest('form[data-form]'); if (!f) return;
+    ev.preventDefault(); authAction(f.dataset.form);
+  });
   document.addEventListener('change', ev => {
+    if (ev.target.id === 'share-toggle') { setShareChoice(ev.target.checked); return; }
     const pr = P().program;
     if (ev.target.id === 'pg-file') {
       const f = ev.target.files[0]; if (!f) return;
@@ -947,6 +1145,10 @@
       case 'toggle-exo': ui.open[b.dataset.i] = !ui.open[b.dataset.i]; keepInputs(() => render()); break;
       case 'save-session': saveSession(); break;
       case 'open-debrief': openDebrief(b.dataset.date, b.dataset.type); break;
+      case 'auth-mode': if (b.dataset.m === 'cancel') ui.auth = null; else { const e = document.getElementById('a-email'); if (e) ui.authEmail = e.value.trim(); ui.auth = b.dataset.m; } ui.authMsg = ''; ui.authInfo = ''; render(); window.scrollTo(0, 0); break;
+      case 'change-pass': ui.auth = 'reset'; ui.authMsg = ''; render(); window.scrollTo(0, 0); break;
+      case 'logout': logout(); break;
+      case 'delete-account': deleteAccount(); break;
       case 'open-food': ui.foodDate = b.dataset.date || D.today(); ui.tab = 'food'; render(); window.scrollTo(0, 0); break;
       case 'food-day': { const d = D.add(ui.foodDate || D.today(), Number(b.dataset.d)); if (d > D.today()) break; ui.foodDate = d; render(); break; }
       case 'save-debrief': saveDebrief(); break;
@@ -1001,7 +1203,18 @@
     app.querySelectorAll('[data-pz]').forEach(c => { const d = c.closest('.pz'); d.classList.toggle('on', c.checked); d.querySelector('.pdetail').hidden = !c.checked; });
   }
 
-  render();
+  async function start() {
+    if (CL.enabled) {
+      let r = null;
+      try { r = await CL.auth.handleRedirect(); } catch (e) { r = { error: CL.message(e) }; }
+      if (r && r.error) { ui.auth = 'login'; ui.authMsg = r.error; }
+      else if (r && r.type === 'recovery') ui.auth = 'reset';
+      else if (r && CL.user) { render(); await afterSignIn(); toast('Adresse e-mail confirmée ✓'); return; }
+    }
+    render();
+    if (CL.enabled && CL.user && ui.auth !== 'reset') afterSignIn();
+  }
+  start();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   window.RC.app = { get state() { return state; }, set state(s) { state = s; save(); render(); }, render };
 })();

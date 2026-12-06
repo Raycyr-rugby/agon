@@ -229,3 +229,16 @@ ol.steps { padding-left: 20px; margin: 8px 0 0; } ol.steps li { margin: 6px 0; }
 .nbar .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; opacity: .6; }
 details.card summary { cursor: pointer; font-weight: 700; }
 button.icon[disabled] { opacity: .3; }
+
+/* ===== Connexion ===== */
+.authpage { min-height: 100vh; display: flex; flex-direction: column; margin: -16px -14px -90px; }
+.auth-photo { height: min(62vw, 34vh); background: #fff url("../img/intro.jpg") 46% 100% / cover no-repeat; position: relative; }
+.auth-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(22, 8, 34, 0) 60%, #140a20); }
+.auth-box { padding: 0 18px calc(32px + env(safe-area-inset-bottom)); max-width: 520px; width: 100%; margin: -24px auto 0; position: relative; }
+.auth-box .logo { font-size: 2.6rem; margin: 0; text-align: center; }
+.auth-box .tagline { text-align: center; margin: 4px 0 14px; }
+.auth-box form .btn.big { margin-top: 8px; }
+.center { text-align: center; }
+label.check-line { align-items: flex-start; font-weight: 500; font-size: .9rem; line-height: 1.35; }
+label.check-line input { margin-top: 3px; flex: 0 0 auto; width: 20px; height: 20px; }
+.btn[disabled] { opacity: .6; }

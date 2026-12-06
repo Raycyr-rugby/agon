@@ -34,6 +34,13 @@ Ouvrir ensuite http://localhost:8765.
 - Charge = RPE × minutes (sRPE). Charge des 7 jours > 1,5 × la moyenne des 4 semaines (après 3 semaines de données) : séances perso allégées.
 - Entraînement d'équipe d'effort ≥ 8 ou à plein contact : la séance de force ou de vitesse du lendemain est allégée.
 
+## Comptes et base d'apprentissage (Supabase)
+- Mise en place : voir `SUPABASE.md`. Sans configuration (`js/config.js` vide), l'app fonctionne sans compte.
+- Connexion e-mail + mot de passe, confirmation de l'adresse, mot de passe oublié, session gardée sur le téléphone.
+- Données synchronisées dans le compte (table `user_state`), lisibles uniquement par leur propriétaire (Row Level Security).
+- Partage facultatif de données pseudonymisées (`js/research.js` : liste exacte des champs), retrait et suppression du compte depuis le Profil.
+- Politique de confidentialité : `privacy.html`.
+
 ## Journal alimentaire (facultatif)
 - Aujourd'hui → « Noter mes repas » : petit-déjeuner, déjeuner, collation, dîner, en texte libre avec quantités approximatives (« 2 œufs », « 150 g de riz », « 1 cs d'huile »). Sans quantité : une portion moyenne.
 - Base d'environ 170 aliments courants (`js/foods.js`, valeurs moyennes pour 100 g, d'après les tables Ciqual). Estimations seulement.

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Agôn – confidentialité</title>
+  <meta name="theme-color" content="#140a20">
+  <link rel="icon" href="icon-192.png" type="image/png">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { padding: 0 18px 40px; max-width: 720px; margin: 0 auto; }
+    h1 { margin-top: 24px; } h2 { margin-top: 26px; }
+    li { margin: 4px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    td, th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <p><a href="./">← Retour à l'app</a></p>
+  <h1>Politique de confidentialité</h1>
+  <p class="muted small">Version du 6 décembre 2026. Droit applicable : loi suisse sur la protection des données (nLPD) ; le RGPD européen pour les utilisateurs dans l'UE.</p>
+
+  <h2>1. Qui est responsable ?</h2>
+  <p>Agôn est une application personnelle de préparation physique, utilisée par un groupe restreint (équipe et proches). Contact pour toute question ou demande sur tes données : <b id="contact">voir la personne qui t'a invité à utiliser l'app</b>.</p>
+
+  <h2>2. Quelles données et pourquoi ?</h2>
+  <table>
+    <tr><th>Données</th><th>Pourquoi</th></tr>
+    <tr><td>Adresse e-mail, mot de passe</td><td>Créer et sécuriser ton compte, réinitialiser le mot de passe. Le mot de passe n'est jamais stocké en clair : le serveur garde seulement une empreinte chiffrée (hachage).</td></tr>
+    <tr><td>Profil : prénom, sexe, âge, taille, poids, niveau, postes, matériel, disponibilités, calendrier</td><td>Construire ton programme.</td></tr>
+    <tr><td>Santé : blessures, douleurs, forme du jour, sommeil, suivi du cycle (facultatif), grossesse (facultatif)</td><td>Adapter les séances et te protéger. Ce sont des données sensibles : nous les traitons seulement avec ton consentement explicite, donné à l'inscription.</td></tr>
+    <tr><td>Séances, bilans, tests, repas</td><td>Suivi, ajustement des charges, conseils.</td></tr>
+  </table>
+  <p>Ces données sont enregistrées sur ton téléphone et dans ton compte. Chaque compte peut lire uniquement ses propres données : des règles d'accès sur le serveur (« Row Level Security ») bloquent tout accès aux données d'un autre compte. Les échanges sont chiffrés (HTTPS).</p>
+
+  <h2 id="partage">3. Base d'apprentissage (facultatif)</h2>
+  <p>Si tu l'acceptes (case non cochée par défaut, modifiable à tout moment dans le Profil), une copie <b>pseudonymisée</b> de certaines données sert à améliorer les règles des programmes : par exemple, savoir quelles charges précèdent les douleurs, selon le poste et la période.</p>
+  <ul>
+    <li><b>Partagé</b> : tranches d'âge, de taille et de poids (par 5), sexe, niveau, postes, formats (XV, 7), expérience ; séances (date, type, phase, effort, durée, ressenti, participation, contacts, douleurs par zone et intensité, exercices faits) ; score de forme et réponses du matin ; tests physiques ; blessures (zone, type, stade, douleur) ; totaux nutritionnels du jour.</li>
+    <li><b>Jamais partagé</b> : prénom, e-mail, commentaires et textes libres, repas écrits, suivi du cycle, grossesse, fichiers joints, programme importé.</li>
+    <li><b>Pseudonymisé</b> veut dire : les données partagées portent un identifiant aléatoire, et non ton nom ou ton e-mail. Le lien entre cet identifiant et ton compte existe seulement pour pouvoir les supprimer quand tu le demandes.</li>
+    <li>Si tu retires ton accord, les données partagées sont supprimées tout de suite, et un nouvel identifiant est créé.</li>
+    <li>Les résultats sont utilisés uniquement de façon agrégée (statistiques sur l'ensemble des utilisateurs), jamais pour juger une personne. Ils ne sont ni vendus, ni transmis à des tiers.</li>
+  </ul>
+
+  <h2>4. Où sont les données ?</h2>
+  <ul>
+    <li><b>Supabase</b> (Supabase Inc.), serveurs dans l'Union européenne (Francfort, Allemagne) : comptes et données.</li>
+    <li><b>GitHub Pages</b> (GitHub Inc.) : héberge seulement les fichiers de l'application. Aucune donnée personnelle n'y est enregistrée.</li>
+  </ul>
+  <p>Pas de publicité, pas de traceur, pas de cookie publicitaire.</p>
+
+  <h2>5. Combien de temps ?</h2>
+  <p>Tant que ton compte existe. Quand tu supprimes ton compte (Profil → Supprimer mon compte), toutes tes données sont effacées : compte, données personnelles et données partagées. Les copies de sauvegarde techniques du fournisseur disparaissent selon son propre cycle (en général sous 30 jours).</p>
+
+  <h2>6. Tes droits</h2>
+  <ul>
+    <li><b>Accès et copie</b> : Profil → Exporter (fichier complet de tes données).</li>
+    <li><b>Correction</b> : directement dans l'app.</li>
+    <li><b>Retrait du consentement au partage</b> : Profil → décocher le partage.</li>
+    <li><b>Suppression</b> : Profil → Supprimer mon compte.</li>
+    <li>Pour toute autre demande : contact ci-dessus. En Suisse, tu peux aussi t'adresser au Préposé fédéral à la protection des données (PFPDT).</li>
+  </ul>
+
+  <h2>7. Avertissement</h2>
+  <p>Agôn donne des conseils de préparation physique. L'application ne remplace pas un médecin, un kinésithérapeute ou un diététicien.</p>
+
+  <script src="js/config.js"></script>
+  <script>
+    (function () {
+      var c = (window.AGON_CONFIG || {}).contact;
+      if (c) { var el = document.getElementById('contact'); el.textContent = ''; var a = document.createElement('a'); a.href = 'mailto:' + c; a.textContent = c; el.appendChild(a); }
+    })();
+  </script>
+</body>
+</html>
