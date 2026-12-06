@@ -1,7 +1,8 @@
 :root {
-  --bg: #0b1220; --card: #141d30; --card2: #1b2740; --text: #e8edf6; --muted: #93a1b8;
-  --accent: #22c55e; --accent2: #16a34a; --warn: #f59e0b; --red: #ef4444; --blue: #3b82f6; --line: #26344f;
-  --radius: 14px;
+  /* Thème violet, accordé au fond d'écran. Contrastes texte/fond ≥ 7:1 pour le texte principal. */
+  --bg: #140a20; --card: #1f1431; --card2: #2b1d42; --text: #f7f3ff; --muted: #cbbfe0; --line: #43315f;
+  --accent: #ff4fa3; --accent2: #e93d8f; --ok: #4ade80; --warn: #fbbf24; --red: #f87171; --blue: #60a5fa;
+  --radius: 16px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -125,3 +126,63 @@ details summary { cursor: pointer; }
 .pict { width: 100%; max-width: 130px; height: auto; }
 textarea { width: 100%; margin-top: 4px; padding: 11px 12px; font: 14px/1.4 ui-monospace, Consolas, monospace; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 10px; }
 @media (min-width: 560px) { .persona { flex-basis: 23%; } }
+
+
+/* ===== Lisibilité ===== */
+html, body { font-size: 17px; line-height: 1.5; }
+body { background: var(--bg); }
+h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.01em; }
+h2 { font-size: 1.15rem; font-weight: 700; }
+p, li { color: var(--text); }
+.small { font-size: .9rem; } .hint { font-size: .9rem; color: var(--muted); }
+label { color: var(--text); font-weight: 600; font-size: .95rem; }
+input, select, textarea { background: var(--card2); border: 1.5px solid #5a4680; color: var(--text); font-size: 17px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+.card { box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+.card.warn { background: #33240b; border-color: #8a6414; }
+.card.info { background: #1d1a3d; border-color: #3f3a85; }
+.btn { color: #1a0614; font-weight: 700; }
+.btn.secondary { color: var(--text); background: var(--card2); border: 1.5px solid #5a4680; }
+.badge { font-size: .8rem; }
+.chip { font-size: .92rem; padding: 8px 12px; }
+.chip.on { color: #1a0614; }
+.block { color: var(--accent); font-size: .85rem; font-weight: 800; }
+.rx { color: #ffe0f0; font-weight: 600; font-size: .95rem; }
+.sub { color: var(--warn); font-size: .88rem; }
+.exo { padding: 12px; }
+.exo b { font-size: 1.02rem; }
+.dot { width: 42px; height: 42px; font-weight: 700; }
+.dot.on { color: #1a0614; }
+.ready .score { border-color: var(--ok); }
+.item.sess.done, .chip.sess.done { border-color: var(--ok); }
+.chip.sess.done { background: #173d2a; }
+.day { padding: 10px; } .dname { font-size: 1rem; }
+.md { background: #4b3a6b; font-size: .72rem; }
+.wizard .progress div { background: var(--accent); }
+.list li { padding: 11px 0; }
+#nav { background: #1a0f2a; }
+#nav button { font-size: .78rem; } #nav button.on { color: var(--accent); }
+.kbd { display: inline-block; padding: 0 7px; border: 1px solid var(--muted); border-radius: 6px; font-weight: 700; }
+ol.steps { padding-left: 20px; margin: 8px 0 0; } ol.steps li { margin: 6px 0; }
+.card.install { border-color: var(--accent); background: linear-gradient(135deg, #3a1340, #1f1431); }
+
+/* ===== Page d'accueil plein écran ===== */
+.intro { position: fixed; inset: 0; overflow: hidden; z-index: 30; background: #160822; }
+.intro-bg, .intro-bg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.intro-content { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 22px calc(24px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, rgba(22, 8, 34, 0) 0%, rgba(22, 8, 34, .9) 22%, #160822 45%); text-align: center; max-width: 640px; margin: 0 auto; }
+.intro .logo { font-size: 3rem; margin: 0; line-height: 1; }
+.tagline { font-size: 1.2rem; font-weight: 600; margin: 8px 0 14px; }
+.intro-points { list-style: none; padding: 0; margin: 0 0 18px; color: var(--muted); }
+.intro-points li { margin: 4px 0; color: #e6dcf7; font-size: .95rem; }
+.intro-points li::before { content: "✓ "; color: var(--accent); font-weight: 800; }
+.btn.big { width: 100%; padding: 16px; font-size: 1.15rem; border-radius: 14px; }
+.intro .link { display: inline-block; margin-top: 12px; color: #c7b6ff; font-weight: 600; cursor: pointer; }
+.logo { background: linear-gradient(90deg, #ff4fa3, #facc15 45%, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ===== Bandeau de l'écran « Aujourd'hui » ===== */
+.banner { position: relative; height: 150px; margin: -16px -14px 8px; overflow: hidden; border-radius: 0 0 22px 22px; }
+.banner-bg, .banner-bg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.banner-txt { position: absolute; left: 16px; bottom: 12px; text-shadow: 0 2px 8px rgba(0, 0, 0, .7); }
+.banner-txt h1 { margin: 0; } .banner-txt p { margin: 0; color: #e6dcf7; text-transform: capitalize; }
+.card.install .row { flex-wrap: nowrap; align-items: flex-start; } .card.install h2 { flex: 1 1 auto; margin: 0; }

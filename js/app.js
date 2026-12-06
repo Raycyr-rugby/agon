@@ -56,6 +56,22 @@
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
   }
 
+  /* ================= INSTALLATION SUR LE TÉLÉPHONE ================= */
+  let installEvt = null; // proposé par Chrome / Edge / Samsung Internet sur Android
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast(APP_NAME + ' est installée'); render(); });
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function installCard(force) {
+    if (isStandalone() || (state.hideInstall && !force)) return '';
+    let how;
+    if (installEvt) how = `<button class="btn" data-action="install">📲 Installer ${APP_NAME}</button>`;
+    else if (isIOS) how = `<ol class="steps"><li>Ouvrez ce site dans <b>Safari</b> (ou Chrome).</li><li>Touchez le bouton <b>Partager</b> <span class="kbd">⬆︎</span> (en bas dans Safari, en haut à droite dans Chrome).</li><li>Faites défiler et touchez <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</li></ol>`;
+    else how = `<ol class="steps"><li>Ouvrez ce site dans <b>Chrome</b>.</li><li>Touchez le menu <span class="kbd">⋮</span> en haut à droite.</li><li>Touchez <b>Installer l'application</b> (ou <b>Ajouter à l'écran d'accueil</b>).</li></ol>`;
+    return `<div class="card install"><div class="row between"><h2>Installer ${APP_NAME} sur le téléphone</h2>${force ? '' : '<button class="icon" data-action="hide-install" aria-label="Masquer">✕</button>'}</div>
+      <p class="small">L'app s'ouvre alors depuis l'écran d'accueil, en plein écran, et fonctionne sans réseau.</p>${how}</div>`;
+  }
+
   /* ================= ACCUEIL (QUESTIONNAIRE) ================= */
   const STEPS = [
     { id: 'welcome', title: '' },
@@ -82,6 +98,7 @@
         <div class="personas">${PERSONAS.map(x => `<div class="persona" style="--pc:${x.color}">${personaSVG(x.pose, x.color, x.hair)}<b>${h(x.title)}</b><span>${h(x.text)}</span></div>`).join('')}</div>
         <div class="card warn"><b>Important.</b> Cette application donne des conseils de préparation physique. Elle ne remplace pas un médecin ni un kinésithérapeute. En cas de blessure récente, de douleur forte ou de symptôme dans un bras ou une jambe (fourmillements, perte de force), consultez avant de vous entraîner.</div>`;
       case 'identity': return `
+        <div class="card warn small"><b>Important.</b> Cette application donne des conseils de préparation physique. Elle ne remplace pas un médecin ni un kinésithérapeute. En cas de blessure récente, de douleur forte ou de symptôme dans un bras ou une jambe (fourmillements, perte de force), consultez avant de vous entraîner.</div>
         <label>Prénom<input data-f="name" value="${h(p.name)}" autocomplete="given-name"></label>
         <label>Sexe<select data-f="sex">${opt('', '— choisir —', p.sex)}${opt('homme', 'Homme', p.sex)}${opt('femme', 'Femme', p.sex)}</select></label>
         <p class="hint">Le sexe change certaines priorités : prévention du genou (ligament croisé), travail du cou, nutrition (fer) et suivi du cycle si vous le souhaitez.</p>
@@ -270,8 +287,21 @@
     return null;
   }
 
+  function renderIntro() {
+    return `<section class="intro">
+      <div class="intro-bg">${RC.art.introScene()}</div>
+      <div class="intro-content">
+        <h1 class="logo">${APP_NAME}</h1>
+        <p class="tagline">Ton préparateur physique de poche.</p>
+        <ul class="intro-points"><li>Programme adapté à ton poste et à ta saison</li><li>Séances ajustées à tes blessures et à ta forme</li><li>Ton propre programme ? Importe-le, l'app le vérifie</li></ul>
+        <button class="btn big" data-action="next">Commencer</button>
+        <label class="link small">J'ai une sauvegarde : importer<input type="file" accept="application/json" id="import" hidden></label>
+      </div></section>`;
+  }
+
   function renderOnboarding() {
     const s = STEPS[ui.step];
+    if (s.id === 'welcome' && !ui.editing) return renderIntro();
     const progress = Math.round(100 * ui.step / (STEPS.length - 1));
     return `<div class="wizard">
       <div class="progress"><div style="width:${progress}%"></div></div>
@@ -357,7 +387,8 @@
       swap = `<button class="btn secondary" data-action="open-session" data-date="${today}" data-type="RECUP">Faire une séance de récupération à la place</button>`;
     }
 
-    return `<header class="top"><h1>Salut ${h(P().name)} 👋</h1><p class="muted">${h(D.nice(today))}</p></header>
+    return `<header class="banner"><div class="banner-bg">${RC.art.bannerScene()}</div><div class="banner-txt"><p class="small">${h(D.nice(today))}</p><h1>Salut ${h(P().name)} 👋</h1></div></header>
+      ${installCard()}
       ${injuryAlerts()}
       ${phaseCard(wp.ctx)}
       ${w && !ui.editCi ? `<div class="card ready ${r.level}"><div class="score">${r.score}</div><div><b>Forme du jour</b><p>${h(r.msg)}</p><button class="link" data-action="edit-ci">Modifier</button></div></div>` : checkinForm(w)}
@@ -555,6 +586,7 @@
     const sl = RC.sleepAdvice(p);
     const n = RC.nutritionAdvice(p, 'entrainement');
     return `<header class="top"><h1>Profil</h1></header>
+      ${installCard(true)}
       ${sec('Identité & mensurations', 1, `<p>${summaryLines().slice(0, 3).join('<br>')}</p>`)}
       ${sec('Semaine type', 7, `<p>${summaryLines()[3]}</p>`)}
       ${sec('Calendrier', 8, `<ul class="list">${p.matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map(m => `<li class="${m.date < D.today() ? 'muted' : ''}"><span>${h(D.nice(m.date, { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${h(matchLabel(m))}</span></li>`).join('') || '<li class="muted">Aucun match</li>'}</ul>`)}
@@ -701,6 +733,8 @@
         const url = URL.createObjectURL(blob); const l = document.createElement('a');
         l.href = url; l.download = 'agon-' + D.today() + '.json'; l.click(); URL.revokeObjectURL(url); break;
       }
+      case 'install': if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(); }); } break;
+      case 'hide-install': state.hideInstall = true; save(); render(); break;
       case 'pg-has': p.program.has = b.dataset.v === '1'; if (!p.program.has) p.program.active = false; save(); render(); break;
       case 'pg-parse': {
         const ta = document.getElementById('pg-text'); p.program.text = ta.value;
