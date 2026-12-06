@@ -1,5 +1,5 @@
 /* Service worker : l'application fonctionne hors ligne. Changer la version à chaque mise à jour. */
-const CACHE = 'agon-v10';
+const CACHE = 'agon-v11';
 const FILES = ['./', './index.html', './css/style.css', './js/exercises.js', './js/engine.js', './js/program.js', './js/foods.js', './js/config.js', './js/research.js', './js/cloud.js', './privacy.html', './js/app.js', './js/art.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', './img/intro.jpg'];
 
 self.addEventListener('install', e => {

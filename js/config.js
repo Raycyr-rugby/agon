@@ -4,7 +4,7 @@
  * des règles d'accès (Row Level Security) définies dans supabase/schema.sql.
  * Ne jamais mettre ici la clé « secret » ou « service_role ». */
 window.AGON_CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: 'https://fphfkitfcphkoehmtguf.supabase.co',
+  supabaseKey: 'sb_publishable_QUrCILAUywzItdvEVLPAnA_9vEs_dGk',
   contact: '', // adresse e-mail de contact affichée dans la politique de confidentialité
 };
