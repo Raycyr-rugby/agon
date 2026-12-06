@@ -162,7 +162,12 @@
   }
 
   /* ================= BLESSURES ================= */
-  function activeInjuries(profile) { return (profile.injuries || []).filter(i => i.active !== false); }
+  // Blessures déclarées + douleurs signalées dans les bilans (temporaires, calculées par painFlags).
+  function activeInjuries(profile) {
+    const today = D.today();
+    return (profile.injuries || []).filter(i => i.active !== false)
+      .concat((profile.flags || []).filter(f => f.until >= today));
+  }
 
   function allowedLoads(profile) {
     const allow = {};
@@ -654,6 +659,65 @@
     return { ctx, days: plan, missing };
   }
 
+  /* ================= BILANS : DOULEURS SIGNALÉES ET CHARGE ================= */
+  // Toutes les douleurs notées : bilans de séance (zones cochées) et suivi des zones déjà signalées.
+  function painReports(state) {
+    const out = [];
+    const fromId = (id, date, level) => { const m = /^pf_([a-z]+)_([a-z]+)$/.exec(id); if (m) out.push({ date, zone: m[1], side: m[2], level: Number(level) || 0 }); };
+    (state.logs || []).forEach(l => {
+      (l.pains || []).forEach(p => out.push({ date: l.date, zone: p.zone, side: p.side || 'na', level: Number(p.level) || 0, when: p.when }));
+      Object.keys(l.pain || {}).forEach(id => fromId(id, l.date, l.pain[id]));
+    });
+    Object.keys(state.wellness || {}).forEach(d => { const pn = state.wellness[d].pain || {}; Object.keys(pn).forEach(id => fromId(id, d, pn[id])); });
+    return out;
+  }
+
+  // Une douleur ≥ 4/10 hors blessure déclarée : la zone est ménagée 7 jours après le dernier signalement.
+  // ≥ 7/10 : traitée comme une atteinte aiguë. Une note 0-3 lève la restriction.
+  function painFlags(state, today) {
+    today = today || D.today();
+    const declared = (state.profile.injuries || []).filter(i => i.active !== false);
+    const groups = {};
+    painReports(state).filter(r => r.date <= today && D.diff(today, r.date) <= 14).forEach(r => {
+      const k = r.zone + '_' + r.side; (groups[k] = groups[k] || []).push(r);
+    });
+    const flags = [];
+    Object.keys(groups).forEach(k => {
+      const g = groups[k].sort((a, b) => a.date.localeCompare(b.date));
+      const last = g[g.length - 1];
+      if (!ZONE[last.zone] || last.level < 4 || D.diff(today, last.date) > 7) return;
+      const sideOk = i => !i.side || i.side === 'na' || last.side === 'na' || i.side === last.side || i.side === 'gd';
+      if (declared.some(i => i.zone === last.zone && sideOk(i))) return; // déjà suivie comme blessure
+      const strong = g.filter(r => r.level >= 4);
+      flags.push({
+        id: 'pf_' + k, zone: last.zone, side: last.side, type: 'Douleur signalée', temp: true,
+        stage: last.level >= 7 || last.when === 'choc' && last.level >= 5 ? 'aigu' : 'reeducation',
+        pain: last.level, since: strong[0].date, last: last.date, until: D.add(last.date, 7),
+        reports: g.filter(r => r.level >= 3).length,
+      });
+    });
+    return flags;
+  }
+
+  // Charge de séance = effort ressenti (RPE) × durée (méthode sRPE de Foster).
+  function sessionLoad(l) {
+    if (l.part === 'absent') return 0;
+    const m = l.minutes != null && l.minutes !== '' ? Number(l.minutes) : (TYPES[l.type] ? TYPES[l.type].min : 0);
+    return Number(l.rpe) && m ? Number(l.rpe) * m : 0;
+  }
+  // Charge aiguë (7 jours) comparée à la charge habituelle (moyenne hebdomadaire sur 28 jours).
+  function trainingLoad(state, date) {
+    const logs = (state.logs || []).filter(l => sessionLoad(l) > 0);
+    const sum = (from, to) => logs.filter(l => l.date >= from && l.date <= to).reduce((a, l) => a + sessionLoad(l), 0);
+    const acute = sum(D.add(date, -6), date);
+    const chronic = sum(D.add(date, -27), date) / 4;
+    const first = logs.map(l => l.date).sort()[0];
+    const ratio = first && D.diff(date, first) >= 21 && chronic > 0 ? acute / chronic : null;
+    const level = ratio == null ? null : ratio > 1.5 ? 'pic' : ratio > 1.3 ? 'hausse' : ratio < 0.8 ? 'baisse' : 'ok';
+    const weeks = [3, 2, 1, 0].map(k => { const mon = D.add(D.monday(date), -7 * k); return { mon, load: sum(mon, D.add(mon, 6)) }; });
+    return { acute, chronic: Math.round(chronic), ratio, level, weeks };
+  }
+
   /* ================= RÉCUPÉRATION & NUTRITION ================= */
   function readiness(w) {
     if (!w) return null;
@@ -719,6 +783,6 @@
   Object.assign(RC, {
     ZONES, ZONE, INJURY_TYPES, STAGES, STAGE, LEVELS, LEVEL_MIGRATION, POSITIONS, POSITION, TESTS, PHASES, TYPES, NUTRI_Q,
     emphasis, currentMax, lastUsed, epley, allowedLoads, activeInjuries, injLabel, weekContext,
-    planWeek, buildSession, readiness, nutritionAdvice, sleepAdvice, REHAB, injuryConflict, scoreDay, equipSet, canUse,
+    planWeek, buildSession, readiness, painFlags, painReports, sessionLoad, trainingLoad, nutritionAdvice, sleepAdvice, REHAB, injuryConflict, scoreDay, equipSet, canUse,
   });
 })();

@@ -28,6 +28,12 @@ Ouvrir ensuite http://localhost:8765.
 - **Forme du jour** : sommeil, énergie, courbatures, stress, moral → score 0-100. Moyen = une série en moins. Bas = séance de récupération proposée.
 - **Charges** : % du max (squat, développé couché, soulevé de terre), ajustées par le RPE saisi.
 
+## Bilans de séance
+- Après chaque séance perso, entraînement d'équipe ou match : ressenti (1-5), durée, effort (RPE 1-10), douleurs par zone (côté, intensité, moment), commentaire. Pour l'équipe : participation et niveau de contact.
+- Douleur ≥ 4/10 hors blessure déclarée : la zone est ménagée 7 jours (stade rééducation ; ≥ 7/10, ou ≥ 5/10 après un choc : stade aigu). Une note de 0 à 3 au check-in du matin lève la restriction. La douleur peut être transformée en blessure.
+- Charge = RPE × minutes (sRPE). Charge des 7 jours > 1,5 × la moyenne des 4 semaines (après 3 semaines de données) : séances perso allégées.
+- Entraînement d'équipe d'effort ≥ 8 ou à plein contact : la séance de force ou de vitesse du lendemain est allégée.
+
 ## Programme importé
 
 Étape « Programme existant » du questionnaire (ou Profil → Programme importé). Format texte :

@@ -68,7 +68,7 @@ legend { color: var(--muted); font-size: .9rem; }
 .dot.on { background: var(--accent); color: #04130a; }
 .lbl { margin: 10px 0 2px; font-size: .9rem; color: var(--muted); }
 .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; background: var(--card2); border-radius: 10px; margin: 6px 0; }
-.item.match { display: block; border-left: 4px solid var(--red); } .item.team { border-left: 4px solid var(--blue); }
+.item.match { border-left: 4px solid var(--red); } .item.team { border-left: 4px solid var(--blue); }
 .item.sess.done { opacity: .7; border-left: 4px solid var(--accent); }
 
 /* Semaine */
@@ -189,3 +189,28 @@ ol.steps { padding-left: 20px; margin: 8px 0 0; } ol.steps li { margin: 6px 0; }
 .banner-txt { position: absolute; left: 16px; bottom: 12px; text-shadow: 0 2px 8px rgba(0, 0, 0, .7); }
 .banner-txt h1 { margin: 0; } .banner-txt p { margin: 0; color: #e6dcf7; text-transform: capitalize; }
 .card.install .row { flex-wrap: nowrap; align-items: flex-start; } .card.install h2 { flex: 1 1 auto; margin: 0; }
+
+/* ===== Bilan de séance ===== */
+.feel { display: flex; gap: 6px; margin: 6px 0 12px; }
+.feel label { flex: 1; margin: 0; }
+.feel input { position: absolute; opacity: 0; pointer-events: none; }
+.feel span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); font-size: 1.6rem; cursor: pointer; }
+.feel small { font-size: .68rem; color: var(--muted); font-weight: 600; }
+.feel input:checked + span { border-color: var(--accent); background: #3a1640; box-shadow: 0 0 0 2px var(--accent) inset; }
+.feel input:checked + span small { color: var(--text); }
+.row.two > label { margin: 0; }
+.pzones { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+.pz { flex: 0 0 auto; }
+.pz.on { flex: 1 1 100%; background: var(--card2); border: 1px solid var(--red); border-radius: 12px; padding: 6px 8px; }
+.pz-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 7px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-size: .9rem; cursor: pointer; }
+.pz-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.pz.on .pz-chip { background: var(--red); border-color: var(--red); color: #fff; }
+.pdetail { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.pdetail[hidden] { display: none; }
+.pdetail select { width: auto; flex: 1 1 110px; margin: 0; }
+.pdetail label.inline { margin: 0; flex: 1 1 140px; }
+.pdetail input[type=number] { width: 64px; }
+.bars.wk { height: 90px; gap: 10px; }
+.bars.wk .bar div { background: var(--accent); }
+.bars.wk .bar span { font-size: .75rem; }
+.chip.match.done, .chip.team.done { background: #173d2a; border-color: var(--ok); }

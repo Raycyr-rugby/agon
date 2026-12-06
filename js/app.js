@@ -35,7 +35,10 @@
     } catch (e) { /* données illisibles */ }
     return { profile: emptyProfile(), onboarded: false, logs: [], wellness: {}, tests: [], adjust: {} };
   }
-  function save() { localStorage.setItem(STORAGE_NAME, JSON.stringify(state)); }
+  function save() {
+    if (state.profile) state.profile.flags = RC.painFlags(state, D.today());
+    localStorage.setItem(STORAGE_NAME, JSON.stringify(state));
+  }
 
   /* ================= OUTILS ================= */
   const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,7 +50,10 @@
   const logKey = (date, type) => date + '|' + type;
   const findLog = (date, type) => state.logs.find(l => l.key === logKey(date, type));
   const skey = s => (s.type === 'IMPORT' ? 'IMPORT:' + s.idx : s.type); // clé d'une séance (importée ou générée)
+  const isTeamLog = t => t === 'TEAM' || t === 'MATCH';
   function sessLabel(key) {
+    if (key === 'TEAM') return '👥 Entraînement d’équipe';
+    if (key === 'MATCH') return '🏉 Match';
     if (key.startsWith('IMPORT:')) { const ps = (P().program.sessions || [])[Number(key.slice(7))]; return '📋 ' + (ps ? ps.title : 'Séance importée'); }
     return RC.TYPES[key] ? RC.TYPES[key].icon + ' ' + RC.TYPES[key].label : key;
   }
@@ -336,6 +342,10 @@
     RC.activeInjuries(P()).forEach(i => {
       if (i.stage === 'aigu') out.push(`<b>${h(RC.injLabel(i))}</b> : stade aigu ou non diagnostiqué. Le programme évite cette zone. Faites-la évaluer par un médecin ou un kiné, puis mettez à jour le stade.`);
       if (/stinger/i.test(i.type || '')) out.push('Décharge électrique dans le bras : pas de contact ni de plaquage avant un avis médical. Consultez en urgence si la faiblesse ou les fourmillements persistent.');
+      if (i.temp) {
+        out.push(`<b>${h(RC.injLabel(i))} (${i.pain}/10)</b> : zone ménagée jusqu’au ${h(D.nice(i.until, { day: 'numeric', month: 'long' }))}. ${i.reports >= 3 ? 'La douleur revient depuis plusieurs séances : fais-la évaluer par un médecin ou un kiné.' : 'Si elle dure, fais-la évaluer.'} <button class="link" data-action="flag-to-inj" data-id="${i.id}">La déclarer comme blessure</button>`);
+        return;
+      }
       const pains = state.logs.filter(l => l.pain && l.pain[i.id] != null).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2).map(l => Number(l.pain[i.id]));
       if (pains.length === 2 && pains.every(v => v >= 6)) out.push(`<b>${h(RC.injLabel(i))}</b> : douleur ≥ 6/10 sur les deux dernières séances. Revenez au stade précédent et parlez-en à votre kiné.`);
     });
@@ -358,6 +368,26 @@
       <button class="btn" data-action="save-ci">Enregistrer</button></div>`;
   }
 
+  // Message affiché une fois après un bilan.
+  function flashCard() {
+    const m = ui.flash; ui.flash = null;
+    return m && m.length ? `<div class="card info">${m.map(x => `<p>${x}</p>`).join('')}</div>` : '';
+  }
+
+  // Entraînements d'équipe et matchs des 3 derniers jours sans bilan.
+  function missingDebriefs() {
+    const today = D.today(), out = [];
+    for (let k = 3; k >= 1; k--) {
+      const d = D.add(today, -k);
+      if (state.createdAt && d < state.createdAt) continue;
+      const day = RC.planWeek(state, D.monday(d)).days[D.dow(d)];
+      if (day.match && !findLog(d, 'MATCH')) out.push([d, 'MATCH']);
+      else if (day.team && !day.match && !findLog(d, 'TEAM')) out.push([d, 'TEAM']);
+    }
+    if (!out.length) return '';
+    return `<div class="card"><h2>Bilans à faire</h2>${out.map(([d, t]) => `<div class="item"><span>${sessLabel(t)}<br><span class="small muted">${h(D.nice(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</span></span><button class="btn small" data-action="open-debrief" data-date="${d}" data-type="${t}">Bilan</button></div>`).join('')}</div>`;
+  }
+
   function dayTypeFor(day) {
     if (day.match) return 'match';
     if (day.toNext === 1) return 'veille';
@@ -375,8 +405,9 @@
     const dtLabel = { match: 'jour de match', veille: 'veille de match', entrainement: 'jour d\'entraînement', repos: 'jour de repos' }[dayTypeFor(day)];
 
     let todayHtml = '';
-    if (day.match) todayHtml += `<div class="item match">🏉 <b>${h(matchLabel(day.match))}</b><p class="small">Bon match ! Échauffement d'équipe, puis récupération : hydratation, protéines et glucides dans l'heure qui suit.</p></div>`;
-    if (day.team) todayHtml += `<div class="item team">👥 <b>Entraînement avec l'équipe</b></div>`;
+    const dbBtn = type => { const l = findLog(today, type); return `<button class="btn small ${l ? 'secondary' : ''}" data-action="open-debrief" data-date="${today}" data-type="${type}">${l ? 'Bilan ✓' : 'Bilan'}</button>`; };
+    if (day.match) todayHtml += `<div class="item match"><span>🏉 <b>${h(matchLabel(day.match))}</b><br><span class="small">Bon match ! Après : hydratation, protéines et glucides dans l'heure.</span></span>${dbBtn('MATCH')}</div>`;
+    if (day.team) todayHtml += `<div class="item team"><span>👥 <b>Entraînement avec l'équipe</b><br><span class="small muted">Fais le bilan après la séance.</span></span>${dbBtn('TEAM')}</div>`;
     day.sessions.forEach(s => {
       const done = findLog(today, skey(s));
       todayHtml += `<div class="item sess ${done ? 'done' : ''}"><span>${s.icon} <b>${h(s.label)}</b>${s.optional ? ' <span class="badge gray">facultatif</span>' : ''}<br><span class="small muted">${placeLabel(s.place)}</span></span>
@@ -390,6 +421,8 @@
 
     return `<header class="banner"><div class="banner-bg">${RC.art.bannerScene()}</div><div class="banner-txt"><p class="small">${h(D.nice(today))}</p><h1>Salut ${h(P().name)} 👋</h1></div></header>
       ${installCard()}
+      ${flashCard()}
+      ${missingDebriefs()}
       ${injuryAlerts()}
       ${phaseCard(wp.ctx)}
       ${w && !ui.editCi ? `<div class="card ready ${r.level}"><div class="score">${r.score}</div><div><b>Forme du jour</b><p>${h(r.msg)}</p><button class="link" data-action="edit-ci">Modifier</button></div></div>` : checkinForm(w)}
@@ -406,8 +439,10 @@
     const today = D.today();
     const days = wp.days.map(d => {
       const chips = [];
-      if (d.match) chips.push(`<div class="chip match">🏉 ${h(matchLabel(d.match))}</div>`);
-      if (d.team) chips.push(`<div class="chip team">👥 Équipe</div>`);
+      const past = d.date <= today;
+      const dChip = (type, cls, txt) => { const l = findLog(d.date, type); return past ? `<button class="chip ${cls} ${l ? 'done' : ''}" data-action="open-debrief" data-date="${d.date}" data-type="${type}">${txt}${l ? ' ✓' : ' · bilan'}</button>` : `<div class="chip ${cls}">${txt}</div>`; };
+      if (d.match) chips.push(dChip('MATCH', 'match', '🏉 ' + h(matchLabel(d.match))));
+      if (d.team) chips.push(dChip('TEAM', 'team', '👥 Équipe'));
       d.sessions.forEach(s => {
         const done = findLog(d.date, skey(s));
         chips.push(`<button class="chip sess ${done ? 'done' : ''} ${s.optional ? 'opt' : ''}" data-action="open-session" data-date="${d.date}" data-type="${skey(s)}">${s.icon} ${h(s.label)}${s.warn ? ' ⚠️' : ''}${done ? ' ✓' : ''}</button>`);
@@ -433,6 +468,7 @@
     const w = state.wellness[date];
     const r = RC.readiness(w);
     const ctx = Object.assign({}, wp.ctx, { emph: RC.emphasis(P()) });
+    const adapt = loadAdapt(date);
     let sess;
     if (type.startsWith('IMPORT:')) {
       sess = RC.buildImportedSession(state, ctx, day, Number(type.slice(7)));
@@ -441,13 +477,27 @@
       const planned = day.sessions.find(s => s.type === type);
       const place = planned ? planned.place : RC.TYPES[type].place === 'salle' ? (day.solo === 'salle' ? 'salle' : 'maison') : RC.TYPES[type].place;
       if (day.toNext !== null && day.toNext <= 3 && ctx.phase === 'saison') ctx.light = true;
+      if (adapt.light && ['FORCE_BAS', 'FORCE_HAUT', 'TOTAL', 'VITESSE', 'COND'].includes(type)) ctx.light = true;
       sess = RC.buildSession(state, ctx, type, place, { readiness: r && r.level === 'moyen' ? 'moyen' : null });
     }
+    sess.notes = adapt.notes.concat(sess.notes);
     sess.date = date; sess.readiness = r;
     const log = findLog(date, type);
     ui.session = sess; ui.sessionLog = log ? JSON.parse(JSON.stringify(log)) : null;
     ui.tab = 'session'; ui.open = {};
     render(); window.scrollTo(0, 0);
+  }
+
+  // Ce que les bilans changent pour une séance perso.
+  function loadAdapt(date) {
+    const notes = []; let light = false;
+    const tl = RC.trainingLoad(state, D.add(date, -1));
+    if (tl.level === 'pic') { light = true; notes.push(`Charge des 7 derniers jours très haute (${tl.ratio.toFixed(1).replace('.', ',')} × ta charge habituelle) : séance allégée pour limiter le risque de blessure.`); }
+    const prev = findLog(D.add(date, -1), 'TEAM');
+    if (prev && prev.part !== 'absent' && (Number(prev.rpe) >= 8 || prev.contact === 'plein')) { light = true; notes.push('Entraînement d’équipe intense hier : une série en moins et des charges un peu plus basses.'); }
+    const last = state.logs.filter(l => l.date < date && l.feel).sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (last && last.feel <= 2 && D.diff(date, last.date) <= 2) notes.push('Ta dernière séance était difficile. Écoute tes sensations à l’échauffement et réduis si besoin.');
+    return { light, notes };
   }
 
   function firstNum(s) { const m = String(s || '').match(/\d+/); return m ? Number(m[0]) : ''; }
@@ -494,10 +544,8 @@
       ${s.notes.length ? `<div class="card info">${s.notes.map(n => `<p>${h(n)}</p>`).join('')}</div>` : ''}
       ${inj.length ? `<div class="card info small">Règle douleur : pendant les exercices de soins, la douleur doit rester ≤ 3/10 et revenir à son niveau habituel le lendemain matin. Sinon, réduire la charge.</div>` : ''}
       <div class="items">${items}</div>
-      <div class="card"><h2>Fin de séance</h2>
-        <label>Effort global de la séance (RPE 1-10)<input type="number" min="1" max="10" id="s-rpe" value="${h(log ? log.rpe : '')}"></label>
-        ${inj.map(i => `<label>Douleur ${h(RC.injLabel(i))} pendant la séance (0-10)<input type="number" min="0" max="10" data-spain="${i.id}" value="${h(log && log.pain ? log.pain[i.id] : '')}"></label>`).join('')}
-        <label>Commentaire<input id="s-note" value="${h(log ? log.note : '')}"></label>
+      <div class="card"><h2>Bilan de la séance</h2>
+        ${debriefForm('PERSO', log, s.minutes)}
         <button class="btn" data-action="save-session">${log ? 'Mettre à jour' : 'Terminer la séance ✓'}</button></div>`;
   }
 
@@ -513,9 +561,7 @@
       const rpe = app.querySelector(`[data-rpe="${idx}"]`);
       return { id: it.id, done: done ? done.checked : false, sets: sets.filter(Boolean), rpe: rpe && rpe.value ? Number(rpe.value) : null };
     });
-    const pain = {};
-    app.querySelectorAll('[data-spain]').forEach(i => { if (i.value !== '') pain[i.dataset.spain] = Number(i.value); });
-    const log = { key: logKey(s.date, s.type), date: s.date, type: s.type, exercises, rpe: Number(document.getElementById('s-rpe').value) || null, pain, note: document.getElementById('s-note').value };
+    const log = Object.assign({ key: logKey(s.date, s.type), date: s.date, type: s.type, exercises }, readDebrief());
     state.logs = state.logs.filter(l => l.key !== log.key).concat(log);
     // Auto-régulation : ajuster les charges selon l'effort ressenti sur les exercices de force.
     state.adjust = state.adjust || {};
@@ -525,10 +571,102 @@
       if (ex.rpe >= 10) a *= 0.95; else if (ex.rpe >= 9) a *= 0.975; else if (ex.rpe <= 6) a *= 1.025;
       state.adjust[e.rm] = Math.min(1.15, Math.max(0.85, a));
     });
-    // Mettre à jour la douleur des blessures.
-    Object.keys(pain).forEach(id => { const inj = P().injuries.find(i => i.id === id); if (inj) inj.pain = pain[id]; });
-    save(); toast('Séance enregistrée 💪');
-    ui.tab = 'today'; render();
+    afterDebrief(log);
+    ui.tab = 'today'; render(); window.scrollTo(0, 0);
+  }
+
+  /* ================= BILAN DE SÉANCE ================= */
+  const FEELS = [[1, '😣', 'Très mal'], [2, '😕', 'Difficile'], [3, '😐', 'Correct'], [4, '🙂', 'Bien'], [5, '😃', 'Excellent']];
+  const RPE_TXT = ['', 'très facile', 'facile', 'modéré', 'un peu dur', 'dur', 'dur +', 'très dur', 'très dur +', 'presque maximal', 'maximal'];
+  const WHEN = [['pendant', 'Pendant'], ['apres', 'Après'], ['choc', 'Après un choc']];
+
+  function debriefForm(kind, log, defMinutes) {
+    log = log || {};
+    const inj = RC.activeInjuries(P());
+    const pains = {}; (log.pains || []).forEach(x => { pains[x.zone] = x; });
+    let extra = '';
+    if (kind === 'TEAM') extra = `<label>Participation<select id="db-part">${opt('complet', 'Toute la séance', log.part)}${opt('partiel', 'Une partie seulement', log.part)}${opt('absent', 'Absent', log.part)}</select></label>
+      <label>Contacts<select id="db-contact">${opt('aucun', 'Sans contact', log.contact)}${opt('leger', 'Contact léger (toucher, boucliers)', log.contact)}${opt('plein', 'Plein contact, plaquages', log.contact)}</select></label>`;
+    return `<div class="debrief">
+      <p class="lbl">Comment ça s’est passé ?</p>
+      <div class="feel">${FEELS.map(([v, e, l]) => `<label><input type="radio" name="db-feel" value="${v}" ${Number(log.feel) === v ? 'checked' : ''}><span>${e}<small>${l}</small></span></label>`).join('')}</div>
+      ${extra}
+      <div class="row two"><label>${kind === 'MATCH' ? 'Minutes jouées' : 'Durée (min)'}<input type="number" inputmode="numeric" min="0" max="300" id="db-min" value="${h(log.minutes != null ? log.minutes : defMinutes)}"></label>
+        <label>Effort ressenti<select id="db-rpe">${opt('', '—', log.rpe)}${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => opt(v, v + ' – ' + RPE_TXT[v], log.rpe)).join('')}</select></label></div>
+      ${inj.map(i => `<label>Douleur ${h(RC.injLabel(i))} (0-10)<input type="number" min="0" max="10" inputmode="numeric" data-spain="${i.id}" value="${h(log.pain && log.pain[i.id] != null ? log.pain[i.id] : '')}"></label>`).join('')}
+      <p class="lbl">${inj.length ? 'Une autre douleur ?' : 'As-tu eu mal quelque part ?'} <span class="small muted">Touche la zone.</span></p>
+      <div class="pzones">${RC.ZONES.map(z => {
+        const pz = pains[z.id];
+        return `<div class="pz ${pz ? 'on' : ''}"><label class="pz-chip"><input type="checkbox" data-pz="${z.id}" ${chk(pz)}>${h(z.label)}</label>
+          <div class="pdetail" ${pz ? '' : 'hidden'}>${z.sided ? `<select data-pside="${z.id}">${opt('g', 'Gauche', pz && pz.side)}${opt('d', 'Droite', pz && pz.side)}${opt('gd', 'Les deux', pz && pz.side)}</select>` : ''}
+            <label class="inline">Intensité <input type="number" min="1" max="10" inputmode="numeric" data-plevel="${z.id}" value="${h(pz ? pz.level : 3)}"> /10</label>
+            <select data-pwhen="${z.id}">${WHEN.map(([v, l]) => opt(v, l, pz && pz.when)).join('')}</select></div></div>`;
+      }).join('')}</div>
+      <label>Commentaire<input id="db-note" value="${h(log.note || '')}" placeholder="Ex. : jambes lourdes, bonne séance de passes"></label>
+    </div>`;
+  }
+
+  function readDebrief() {
+    const q = sel => app.querySelector(sel);
+    const f = q('input[name="db-feel"]:checked');
+    const pain = {};
+    app.querySelectorAll('[data-spain]').forEach(i => { if (i.value !== '') pain[i.dataset.spain] = Math.min(10, Math.max(0, Number(i.value))); });
+    const pains = [...app.querySelectorAll('[data-pz]:checked')].map(c => {
+      const z = c.dataset.pz, sd = q(`[data-pside="${z}"]`);
+      return { zone: z, side: sd ? sd.value : 'na', level: Math.min(10, Math.max(1, Number(q(`[data-plevel="${z}"]`).value) || 1)), when: q(`[data-pwhen="${z}"]`).value };
+    });
+    const min = q('#db-min').value;
+    const d = { feel: f ? Number(f.value) : null, rpe: Number(q('#db-rpe').value) || null, minutes: min === '' ? null : Number(min), pain, pains, note: q('#db-note').value.trim() };
+    if (q('#db-part')) { d.part = q('#db-part').value; d.contact = q('#db-contact').value; }
+    return d;
+  }
+
+  // Après un bilan : mettre à jour les blessures et expliquer ce que l'app va changer.
+  function afterDebrief(log) {
+    Object.keys(log.pain || {}).forEach(id => { const inj = P().injuries.find(i => i.id === id); if (inj) inj.pain = log.pain[id]; });
+    save();
+    const msgs = [];
+    const all = (log.pains || []).map(x => ({ label: RC.ZONE[x.zone].label + (x.side === 'g' ? ' G' : x.side === 'd' ? ' D' : ''), level: x.level, when: x.when }))
+      .concat(Object.keys(log.pain || {}).map(id => { const i = RC.activeInjuries(P()).find(x => x.id === id); return i && { label: RC.injLabel(i), level: log.pain[id], known: true }; }).filter(Boolean));
+    all.forEach(x => {
+      if (x.level >= 7 || (x.when === 'choc' && x.level >= 5)) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> L’app met cette zone au repos. Consulte un médecin ou un kiné vite si tu vois un gonflement, une déformation, une perte de force ou des fourmillements.`);
+      else if (x.level >= 4 && !x.known) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> L’app ménage cette zone pendant 7 jours. Note ta douleur chaque matin dans « Comment vous sentez-vous ? ». À 0-3/10, la restriction s’arrête.`);
+      else if (x.level >= 6 && x.known) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> La douleur dépasse la règle des 3/10 : les charges sur cette zone baissent d’un niveau.`);
+    });
+    if (log.feel && log.feel <= 2) msgs.push('Séance difficile notée. Vérifie ton sommeil et ton alimentation. La prochaine séance s’adapte à ta forme du matin.');
+    if (log.type === 'TEAM' && (Number(log.rpe) >= 8 || log.contact === 'plein')) msgs.push('Entraînement d’équipe intense : la séance de force ou de vitesse de demain est allégée.');
+    const tl = RC.trainingLoad(state, log.date);
+    if (tl.level === 'pic') msgs.push(`Ta charge des 7 derniers jours est ${tl.ratio.toFixed(1).replace('.', ',')} fois ta charge habituelle. Les séances perso sont allégées jusqu’à ce que le rapport repasse sous 1,5.`);
+    ui.flash = msgs;
+    toast('Bilan enregistré ✓');
+  }
+
+  function openDebrief(date, type) {
+    ui.debrief = { date, type };
+    ui.tab = 'debrief';
+    render(); window.scrollTo(0, 0);
+  }
+
+  function renderDebrief() {
+    const { date, type } = ui.debrief;
+    const log = findLog(date, type);
+    const wp = RC.planWeek(state, D.monday(date));
+    const day = wp.days[D.dow(date)];
+    const def = type === 'MATCH' ? (day.match && day.match.type === '7' ? 42 : 80) : (Number((P().week[D.dow(date)] || {}).teamMin) || 90);
+    return `<header class="top"><button class="link" data-action="back">← Retour</button>
+        <h1>${sessLabel(type)}</h1><p class="muted">${h(D.nice(date))}${type === 'MATCH' && day.match ? ' · ' + h(matchLabel(day.match)) : ''}</p></header>
+      <div class="card"><h2>Bilan</h2>
+        <p class="small muted">Ton bilan règle la suite : charge de la semaine, zones à ménager, séances allégées.</p>
+        ${debriefForm(type, log, def)}
+        <button class="btn" data-action="save-debrief">${log ? 'Mettre à jour' : 'Enregistrer le bilan ✓'}</button></div>`;
+  }
+
+  function saveDebrief() {
+    const { date, type } = ui.debrief;
+    const log = Object.assign({ key: logKey(date, type), date, type }, readDebrief());
+    state.logs = state.logs.filter(l => l.key !== log.key).concat(log);
+    afterDebrief(log);
+    ui.tab = 'today'; render(); window.scrollTo(0, 0);
   }
 
   /* ================= SUIVI ================= */
@@ -547,7 +685,7 @@
       const mon = D.add(D.monday(today), -7 * k);
       const wp = RC.planWeek(state, mon);
       const planned = wp.days.reduce((a, d) => a + d.sessions.filter(s => !s.optional).length, 0);
-      const done = state.logs.filter(l => l.date >= mon && l.date <= wp.ctx.sunday).length;
+      const done = state.logs.filter(l => !isTeamLog(l.type) && l.date >= mon && l.date <= wp.ctx.sunday).length;
       if (state.createdAt && wp.ctx.sunday < state.createdAt) continue; // semaine avant le début du programme
       weeks.push({ mon, planned, done });
     }
@@ -565,9 +703,19 @@
       const best = t.better === 'low' ? Math.min(...hist.map(x => x.value)) : Math.max(...hist.map(x => x.value));
       return `<li><span><b>${h(t.label)}</b><br><span class="small muted">Dernier : ${h(last.value)} ${h(t.unit)} (${h(D.nice(last.date, { day: 'numeric', month: 'short' }))}) · Record : ${h(best)} ${h(t.unit)}</span></span>${sparkline(hist.map(x => x.value))}</li>`;
     }).join('');
-    const recent = state.logs.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+    const recent = state.logs.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+    const tl = RC.trainingLoad(state, today);
+    const maxW = Math.max(1, ...tl.weeks.map(w => w.load));
+    const tlTxt = tl.ratio == null ? 'Le rapport charge récente / charge habituelle s’affiche après 3 semaines de bilans.'
+      : `Charge des 7 derniers jours : ${tl.ratio.toFixed(2).replace('.', ',')} × ta charge habituelle. ` + { pic: 'Hausse trop rapide : les séances perso sont allégées.', hausse: 'Hausse marquée : surveille ta fatigue et tes douleurs.', baisse: 'Charge en baisse : normal en semaine allégée ou de reprise.', ok: 'Progression maîtrisée.' }[tl.level];
+    const feelIcon = f => (FEELS.find(x => x[0] === Number(f)) || [])[1] || '';
+    const painTxt = l => { const n = (l.pains || []).length + Object.values(l.pain || {}).filter(v => v >= 4).length; return n ? ' · douleur' + (n > 1 ? 's' : '') : ''; };
     return `<header class="top"><h1>Suivi</h1></header>
       <div class="card"><h2>Assiduité (4 semaines)</h2><div class="adh">${weeks.length ? '' : '<p class="muted small">Disponible après votre première semaine.</p>'}${weeks.map(w => `<div><b>${w.done}/${w.planned}</b><span class="small muted">sem. du ${D.parse(w.mon).getDate()}/${D.parse(w.mon).getMonth() + 1}</span></div>`).join('')}</div></div>
+      <div class="card"><h2>Charge d’entraînement</h2>
+        <div class="bars wk">${tl.weeks.map(w => `<div class="bar"><div class="ok" style="height:${Math.round(100 * w.load / maxW)}%"></div><span>${w.load}</span></div>`).join('')}</div>
+        <p class="small">${tlTxt}</p>
+        <p class="hint">Charge = effort ressenti (1-10) × durée en minutes, pour les séances perso, les entraînements d’équipe et les matchs. Une hausse de plus de 50 % en une semaine augmente le risque de blessure.</p></div>
       <div class="card"><h2>Forme (14 jours)</h2><div class="bars">${bars.join('')}</div></div>
       <div class="card"><h2>Charges maximales estimées</h2><ul class="list">${lifts.map(([k, l]) => `<li><span>${l}</span><b>${RC.currentMax(state, k) || '—'} kg</b></li>`).join('')}</ul>
         <p class="hint">Calcul à partir de vos séries des 6 dernières semaines (formule d'Epley) et de l'effort ressenti (RPE).</p></div>
@@ -577,7 +725,7 @@
         <p class="hint" id="t-proto">${h(RC.TESTS[0].protocol)}</p>
         <button class="btn secondary" data-action="add-test">Ajouter le résultat</button>
         <ul class="list">${tests || '<li class="muted">Aucun test enregistré. Conseil : tests au début de la préparation, à la fin du bloc de force et avant la reprise des matchs.</li>'}</ul></div>
-      <div class="card"><h2>Dernières séances</h2><ul class="list">${recent.map(l => `<li><span>${h(sessLabel(l.type))}<br><span class="small muted">${h(D.nice(l.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${l.rpe ? ' · RPE ' + l.rpe : ''}</span></span><button class="btn small secondary" data-action="open-session" data-date="${l.date}" data-type="${l.type}">Voir</button></li>`).join('') || '<li class="muted">Aucune séance enregistrée.</li>'}</ul></div>`;
+      <div class="card"><h2>Dernières séances</h2><ul class="list">${recent.map(l => `<li><span>${h(sessLabel(l.type))} ${feelIcon(l.feel)}<br><span class="small muted">${h(D.nice(l.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${l.rpe ? ' · effort ' + l.rpe + '/10' : ''}${l.minutes ? ' · ' + l.minutes + ' min' : ''}${painTxt(l)}</span>${l.note ? `<br><span class="small">« ${h(l.note)} »</span>` : ''}</span><button class="btn small secondary" data-action="${isTeamLog(l.type) ? 'open-debrief' : 'open-session'}" data-date="${l.date}" data-type="${l.type}">Voir</button></li>`).join('') || '<li class="muted">Aucune séance enregistrée.</li>'}</ul></div>`;
   }
 
   /* ================= PROFIL ================= */
@@ -631,6 +779,7 @@
     else if (ui.tab === 'profile') html = renderProfile();
     else if (ui.tab === 'library') html = renderLibrary();
     else if (ui.tab === 'session') html = renderSession();
+    else if (ui.tab === 'debrief') html = renderDebrief();
     app.innerHTML = html;
     nav(true);
   }
@@ -652,6 +801,7 @@
     else if (t.dataset.pos) { p.positions[Number(t.dataset.pos)] = t.value; save(); render(); }
     else if (t.dataset.day) { const d = p.week[Number(t.dataset.day)]; d[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; save(); }
     else if (t.dataset.inj) { const inj = p.injuries.find(i => i.id === t.dataset.inj); inj[t.dataset.k] = t.type === 'number' ? Number(t.value) : t.value; save(); }
+    else if (t.dataset.pz) { const d = t.closest('.pz'); d.classList.toggle('on', t.checked); d.querySelector('.pdetail').hidden = !t.checked; }
     else if (t.dataset.ciF) { ui.ci[t.dataset.ciF] = Number(t.value); }
     else if (t.dataset.ciPain) { ui.ci.pain[t.dataset.ciPain] = Number(t.value); }
     else if (t.id === 'i-zone') { ui.injZone = t.value; const sel = document.getElementById('i-type'); sel.innerHTML = (RC.INJURY_TYPES[t.value] || []).map(x => opt(x, x)).join(''); }
@@ -717,6 +867,13 @@
       case 'back': ui.tab = 'today'; render(); break;
       case 'toggle-exo': ui.open[b.dataset.i] = !ui.open[b.dataset.i]; keepInputs(() => render()); break;
       case 'save-session': saveSession(); break;
+      case 'open-debrief': openDebrief(b.dataset.date, b.dataset.type); break;
+      case 'save-debrief': saveDebrief(); break;
+      case 'flag-to-inj': {
+        const f = RC.activeInjuries(p).find(x => x.id === b.dataset.id); if (!f) break;
+        p.injuries.push({ id: uid(), zone: f.zone, side: f.side, type: 'Douleur non diagnostiquée', stage: f.stage, pain: f.pain, note: 'Signalée dans un bilan le ' + f.since, since: f.since, active: true });
+        save(); render(); toast('Blessure ajoutée. Mets à jour le stade dans le Profil après l’avis médical.'); break;
+      }
       case 'wk': ui.weekOffset += Number(b.dataset.d); render(); break;
       case 'add-test': {
         const v = Number(document.getElementById('t-val').value); if (!v) return toast('Entrez un résultat.');
@@ -756,9 +913,11 @@
   // Garder les valeurs saisies d'une séance quand on ouvre la fiche d'un exercice.
   function keepInputs(fn) {
     const vals = {};
-    app.querySelectorAll('.items input, .items select, #s-rpe, #s-note, [data-spain]').forEach((el, i) => { vals[i] = el.type === 'checkbox' ? el.checked : el.value; });
+    const sel = '.items input, .items select, .debrief input, .debrief select';
+    app.querySelectorAll(sel).forEach((el, i) => { vals[i] = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value; });
     fn();
-    app.querySelectorAll('.items input, .items select, #s-rpe, #s-note, [data-spain]').forEach((el, i) => { if (i in vals) { if (el.type === 'checkbox') el.checked = vals[i]; else el.value = vals[i]; } });
+    app.querySelectorAll(sel).forEach((el, i) => { if (i in vals) { if (el.type === 'checkbox' || el.type === 'radio') el.checked = vals[i]; else el.value = vals[i]; } });
+    app.querySelectorAll('[data-pz]').forEach(c => { const d = c.closest('.pz'); d.classList.toggle('on', c.checked); d.querySelector('.pdetail').hidden = !c.checked; });
   }
 
   render();
