@@ -34,6 +34,11 @@ Ouvrir ensuite http://localhost:8765.
 - Charge = RPE × minutes (sRPE). Charge des 7 jours > 1,5 × la moyenne des 4 semaines (après 3 semaines de données) : séances perso allégées.
 - Entraînement d'équipe d'effort ≥ 8 ou à plein contact : la séance de force ou de vitesse du lendemain est allégée.
 
+## Journal alimentaire (facultatif)
+- Aujourd'hui → « Noter mes repas » : petit-déjeuner, déjeuner, collation, dîner, en texte libre avec quantités approximatives (« 2 œufs », « 150 g de riz », « 1 cs d'huile »). Sans quantité : une portion moyenne.
+- Base d'environ 170 aliments courants (`js/foods.js`, valeurs moyennes pour 100 g, d'après les tables Ciqual). Estimations seulement.
+- Besoins du jour : métabolisme de base (Mifflin-St Jeor) × activité selon le type de journée (repos 1,55 ; entraînement 1,8 ; veille 1,65 ; match 1,9). Protéines 1,6-2,2 g/kg ; glucides selon le jour ; lipides 20-35 % de l'énergie.
+
 ## Programme importé
 
 Étape « Programme existant » du questionnaire (ou Profil → Programme importé). Format texte :

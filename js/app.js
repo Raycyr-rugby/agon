@@ -427,7 +427,8 @@
       ${phaseCard(wp.ctx)}
       ${w && !ui.editCi ? `<div class="card ready ${r.level}"><div class="score">${r.score}</div><div><b>Forme du jour</b><p>${h(r.msg)}</p><button class="link" data-action="edit-ci">Modifier</button></div></div>` : checkinForm(w)}
       <div class="card"><h2>Au programme aujourd'hui</h2>${todayHtml}${swap}</div>
-      <div class="card"><h2>Nutrition – ${dtLabel}</h2><ul class="tips"><li>${h(n.protein)}</li><li>${h(n.carbs)}</li><li>${h(n.water)}</li>${n.tips.slice(0, 2).map(t => `<li>${h(t)}</li>`).join('')}</ul></div>`;
+      <div class="card"><h2>Nutrition – ${dtLabel}</h2><ul class="tips"><li>${h(n.protein)}</li><li>${h(n.carbs)}</li><li>${h(n.water)}</li>${n.tips.slice(0, 2).map(t => `<li>${h(t)}</li>`).join('')}</ul>
+        ${foodSummary(today)}<button class="btn secondary" data-action="open-food" data-date="${today}">🍽️ Noter mes repas <span class="small muted">(facultatif)</span></button></div>`;
   }
 
   const placeLabel = p => ({ salle: '🏢 Salle', maison: '🏠 Maison', terrain: '🌳 Terrain / dehors' }[p] || p);
@@ -669,6 +670,82 @@
     ui.tab = 'today'; render(); window.scrollTo(0, 0);
   }
 
+  /* ================= JOURNAL ALIMENTAIRE ================= */
+  const FD = RC.food;
+  const dayMeals = date => ((state.food || {})[date]) || {};
+  function dayTypeOn(date) { const day = RC.planWeek(state, D.monday(date)).days[D.dow(date)]; return dayTypeFor(day); }
+  function foodDay(date) {
+    const m = dayMeals(date);
+    const meals = FD.MEALS.map(([k, label]) => { const items = FD.parseMeal(m[k]); return { k, label, items, t: FD.totals(items), filled: !!(m[k] || '').trim() }; });
+    const all = meals.flatMap(x => x.items);
+    return { meals, t: FD.totals(all), filled: meals.filter(x => x.filled).length };
+  }
+
+  function foodSummary(date) {
+    const d = foodDay(date); if (!d.filled) return '';
+    const tg = FD.targets(P(), dayTypeOn(date));
+    return `<p class="small">Journal du jour : <b>${d.t.kcal} kcal</b> sur ${tg.kcal[0]}-${tg.kcal[1]} · <b>${d.t.p} g</b> de protéines sur ${tg.p[0]}-${tg.p[1]} · <b>${d.t.c} g</b> de glucides sur ${tg.c[0]}-${tg.c[1]}</p>`;
+  }
+
+  function mealResult(items) {
+    if (!items.length) return '';
+    const t = FD.totals(items);
+    return `<ul class="fitems">${items.map(i => i.unknown
+      ? `<li class="unk"><span>❓ ${h(i.raw)}</span><span class="small">non reconnu</span></li>`
+      : `<li><span>${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small">${i.kcal} kcal · ${Math.round(i.p)} g prot.</span></li>`).join('')}</ul>
+      <p class="small meal-tot">Repas : <b>${t.kcal} kcal</b> · ${t.p} g protéines · ${t.c} g glucides · ${t.f} g lipides</p>
+      ${items.some(i => i.unknown) ? '<p class="hint">Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.</p>' : ''}`;
+  }
+
+  function foodTotalHtml(date) {
+    const d = foodDay(date);
+    const dt = dayTypeOn(date);
+    const tg = FD.targets(P(), dt);
+    if (!d.filled) return `<p class="muted small">Note au moins un repas pour voir le total de la journée.</p><p class="small">Besoins estimés (${h(dtName(dt))}) : ${tg.kcal[0]}-${tg.kcal[1]} kcal · ${tg.p[0]}-${tg.p[1]} g protéines · ${tg.c[0]}-${tg.c[1]} g glucides.</p>`;
+    const complete = date < D.today() || d.filled === 4;
+    const bar = (label, v, r, unit) => {
+      const pct = Math.min(100, Math.round(100 * v / r[1]));
+      const cls = v < r[0] ? (complete ? 'low' : 'mid') : v > r[1] ? 'high' : 'ok';
+      return `<div class="nbar"><div class="row between"><span>${label}</span><span><b>${v}</b> / ${r[0]}-${r[1]} ${unit}</span></div><div class="track"><div class="fill ${cls}" style="width:${pct}%"></div><div class="mark" style="left:${Math.round(100 * r[0] / r[1])}%"></div></div></div>`;
+    };
+    const mainMeals = d.meals.filter(m => m.k !== 'snack' && m.filled).map(m => ({ label: m.label, p: m.t.p }));
+    const adv = FD.advice(d.t, tg, dt, complete, mainMeals);
+    return `${bar('Énergie', d.t.kcal, tg.kcal, 'kcal')}${bar('Protéines', d.t.p, tg.p, 'g')}${bar('Glucides', d.t.c, tg.c, 'g')}${bar('Lipides', d.t.f, tg.f, 'g')}
+      <p class="hint">Besoins estimés pour un ${h(dtName(dt))}, d’après ton poids, ta taille, ton âge et ton activité. ${complete ? '' : 'Journée en cours : le bilan complet s’affiche quand les 4 repas sont notés.'}</p>
+      ${adv.length ? `<ul class="tips">${adv.map(a => `<li>${h(a)}</li>`).join('')}</ul>` : ''}`;
+  }
+  const dtName = dt => ({ match: 'jour de match', veille: 'veille de match', entrainement: 'jour d’entraînement', repos: 'jour de repos' }[dt] || 'jour d’entraînement');
+
+  function renderFood() {
+    const date = ui.foodDate || D.today();
+    const m = dayMeals(date);
+    const isToday = date >= D.today();
+    return `<header class="top row between"><button class="icon" data-action="food-day" data-d="-1">◀</button>
+        <div class="center"><h1>Mes repas</h1><p class="muted small">${h(D.nice(date))}</p></div>
+        <button class="icon" data-action="food-day" data-d="1" ${isToday ? 'disabled' : ''}>▶</button></header>
+      <div class="card info small">Facultatif. Écris ce que tu as mangé, avec des quantités approximatives (« 2 œufs », « 150 g de riz », « 1 bol de muesli », « 1 cs d’huile »). Sans quantité, l’app compte une portion moyenne. Les valeurs sont des estimations.</div>
+      ${FD.MEALS.map(([k, label, ex]) => `<div class="card meal"><h2>${label}</h2>
+        <textarea data-meal="${k}" rows="2" placeholder="Ex. : ${h(ex)}">${h(m[k] || '')}</textarea>
+        <div id="meal-res-${k}">${mealResult(FD.parseMeal(m[k]))}</div></div>`).join('')}
+      <div class="card"><h2>Total de la journée</h2><div id="food-total">${foodTotalHtml(date)}</div></div>
+      <details class="card"><summary>Aliments reconnus (${FD.FOODS.length})</summary><p class="small muted">${FD.FOODS.map(f => h(f.name)).join(' · ')}</p>
+        <p class="hint">Unités comprises : g, kg, ml, cl, dl, l, cs (cuillère à soupe), cc (cuillère à café), tranche, bol, verre, tasse, assiette, poignée, portion, pot, part, pièce, carré, boule, dose, canette, bouteille. « petit » et « grand / gros » ajustent la portion.</p></details>
+      <button class="btn secondary" data-action="back">← Retour</button>`;
+  }
+
+  let foodSaveTimer = null;
+  function onMealInput(t) {
+    const date = ui.foodDate || D.today();
+    state.food = state.food || {};
+    const day = state.food[date] = state.food[date] || {};
+    day[t.dataset.meal] = t.value;
+    if (!t.value.trim()) delete day[t.dataset.meal];
+    if (!Object.keys(day).length) delete state.food[date];
+    document.getElementById('meal-res-' + t.dataset.meal).innerHTML = mealResult(FD.parseMeal(t.value));
+    document.getElementById('food-total').innerHTML = foodTotalHtml(date);
+    clearTimeout(foodSaveTimer); foodSaveTimer = setTimeout(save, 400);
+  }
+
   /* ================= SUIVI ================= */
   function sparkline(vals, better) {
     if (vals.length < 2) return '';
@@ -780,6 +857,7 @@
     else if (ui.tab === 'library') html = renderLibrary();
     else if (ui.tab === 'session') html = renderSession();
     else if (ui.tab === 'debrief') html = renderDebrief();
+    else if (ui.tab === 'food') html = renderFood();
     app.innerHTML = html;
     nav(true);
   }
@@ -801,6 +879,7 @@
     else if (t.dataset.pos) { p.positions[Number(t.dataset.pos)] = t.value; save(); render(); }
     else if (t.dataset.day) { const d = p.week[Number(t.dataset.day)]; d[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; save(); }
     else if (t.dataset.inj) { const inj = p.injuries.find(i => i.id === t.dataset.inj); inj[t.dataset.k] = t.type === 'number' ? Number(t.value) : t.value; save(); }
+    else if (t.dataset.meal) onMealInput(t);
     else if (t.dataset.pz) { const d = t.closest('.pz'); d.classList.toggle('on', t.checked); d.querySelector('.pdetail').hidden = !t.checked; }
     else if (t.dataset.ciF) { ui.ci[t.dataset.ciF] = Number(t.value); }
     else if (t.dataset.ciPain) { ui.ci.pain[t.dataset.ciPain] = Number(t.value); }
@@ -868,6 +947,8 @@
       case 'toggle-exo': ui.open[b.dataset.i] = !ui.open[b.dataset.i]; keepInputs(() => render()); break;
       case 'save-session': saveSession(); break;
       case 'open-debrief': openDebrief(b.dataset.date, b.dataset.type); break;
+      case 'open-food': ui.foodDate = b.dataset.date || D.today(); ui.tab = 'food'; render(); window.scrollTo(0, 0); break;
+      case 'food-day': { const d = D.add(ui.foodDate || D.today(), Number(b.dataset.d)); if (d > D.today()) break; ui.foodDate = d; render(); break; }
       case 'save-debrief': saveDebrief(); break;
       case 'flag-to-inj': {
         const f = RC.activeInjuries(p).find(x => x.id === b.dataset.id); if (!f) break;

@@ -214,3 +214,18 @@ ol.steps { padding-left: 20px; margin: 8px 0 0; } ol.steps li { margin: 6px 0; }
 .bars.wk .bar div { background: var(--accent); }
 .bars.wk .bar span { font-size: .75rem; }
 .chip.match.done, .chip.team.done { background: #173d2a; border-color: var(--ok); }
+
+/* ===== Journal alimentaire ===== */
+.meal textarea { width: 100%; min-height: 58px; font-size: 1rem; }
+.fitems { list-style: none; padding: 0; margin: 8px 0 4px; }
+.fitems li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.fitems li.unk { color: var(--warn); }
+.meal-tot { margin: 6px 0 0; }
+.nbar { margin: 10px 0; }
+.nbar .row { margin: 0 0 4px; font-size: .92rem; }
+.nbar .track { position: relative; height: 10px; border-radius: 99px; background: var(--card2); overflow: hidden; }
+.nbar .fill { height: 100%; border-radius: 99px; background: var(--accent); }
+.nbar .fill.ok { background: var(--ok); } .nbar .fill.low { background: var(--red); } .nbar .fill.mid { background: var(--accent); } .nbar .fill.high { background: var(--warn); }
+.nbar .mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; opacity: .6; }
+details.card summary { cursor: pointer; font-weight: 700; }
+button.icon[disabled] { opacity: .3; }
