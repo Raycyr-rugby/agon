@@ -242,3 +242,34 @@ button.icon[disabled] { opacity: .3; }
 label.check-line { align-items: flex-start; font-weight: 500; font-size: .9rem; line-height: 1.35; }
 label.check-line input { margin-top: 3px; flex: 0 0 auto; width: 20px; height: 20px; }
 .btn[disabled] { opacity: .6; }
+
+/* ===== Rôle : joueur ou préparateur physique ===== */
+.rolepage { padding-top: 24px; }
+.rolepage .logo { text-align: center; font-size: 2.6rem; margin: 0; }
+.rolepage h2 { text-align: center; margin: 10px 0 16px; }
+.rolecard { display: flex; gap: 14px; align-items: flex-start; width: 100%; text-align: left; padding: 16px; margin: 10px 0; border-radius: var(--radius);
+  background: var(--card); border: 1.5px solid #5a4680; color: var(--text); font: inherit; cursor: pointer; }
+.rolecard:hover, .rolecard:focus-visible { border-color: var(--accent); }
+.rolecard:disabled { opacity: .5; cursor: not-allowed; }
+.rolecard .ri { font-size: 2rem; line-height: 1; }
+.rolecard b { display: block; font-size: 1.1rem; margin-bottom: 4px; }
+.rolecard .small { color: var(--muted); display: block; }
+
+/* ===== Équipe ===== */
+.code-card { text-align: center; border-color: var(--accent); background: linear-gradient(135deg, #3a1340, #1f1431); }
+.code { font: 800 2.2rem/1.2 ui-monospace, Consolas, monospace; letter-spacing: .25em; margin: 4px 0 8px; }
+.players li.player { cursor: pointer; justify-content: flex-start; }
+.players li.player.muted { cursor: default; justify-content: space-between; }
+.pscore { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; border: 3px solid #5a4680; }
+.pscore.bon { border-color: var(--ok); } .pscore.moyen { border-color: var(--warn); } .pscore.bas { border-color: var(--red); }
+.pmain { flex: 1; min-width: 0; }
+.tag { display: inline-block; font-size: .78rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin: 3px 4px 0 0; background: #475569; color: #fff; }
+.tag.red { background: #7f1d1d; color: #fecaca; } .tag.warn { background: #713f12; color: #fde68a; } .tag.ok { background: #14532d; color: #bbf7d0; }
+.trend.up { color: var(--ok); } .trend.down { color: var(--red); }
+.card.coachnote { border-color: var(--accent); }
+.note { border-left: 3px solid var(--accent); padding-left: 10px; margin: 8px 0; }
+.list li.unread { border-left: 3px solid var(--accent); padding-left: 10px; }
+.list li.col p { margin: 0; }
+.doc-body { background: var(--card2); border-radius: 10px; padding: 10px; font-size: .92rem; }
+#nav button { position: relative; }
+.ndot { position: absolute; top: 6px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }

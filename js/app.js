@@ -81,7 +81,8 @@
     try {
       state.owner = CL.user.id;
       await CL.data.push(state);
-      if (state.share && state.sharePid) await pushResearch();
+      if (state.share && state.sharePid && role() === 'player' && state.onboarded) await pushResearch();
+      await pushProgress();
       Object.assign(syncInfo, { status: 'ok', at: new Date(), msg: '' });
       localStorage.setItem(STORAGE_NAME, JSON.stringify(state));
     } catch (e) {
@@ -122,7 +123,9 @@
     } catch (e) { /* le partage sera vérifié à la prochaine connexion */ }
     localStorage.setItem(STORAGE_NAME, JSON.stringify(state));
     render();
-    syncNow();
+    await syncNow();
+    if (role() === 'player') refreshTeam();
+    else if (role() === 'coach') { coach.loaded = false; loadCoach(); }
   }
 
   async function setShareChoice(on) {
@@ -217,8 +220,8 @@
     if (!CL.enabled || !CL.user) return '';
     const st = { ok: 'Synchronisé' + (syncInfo.at ? ' à ' + syncInfo.at.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }) : ''), offline: 'Hors ligne : synchronisation au retour du réseau.', error: 'Synchronisation impossible : ' + syncInfo.msg }[syncInfo.status] || 'Synchronisation automatique.';
     return `<div class="card"><h2>Compte</h2><p>Connecté : <b>${h(CL.user.email)}</b></p><p class="small muted">${h(st)}</p>
-      <label class="inline check-line"><input type="checkbox" id="share-toggle" ${chk(state.share)}><span>Partager mes données pseudonymisées pour améliorer les programmes</span></label>
-      <p class="hint">Sans nom, e-mail ni texte libre. <a href="privacy.html#partage" target="_blank" rel="noopener">Ce qui est partagé</a>. Si tu décoches, les données déjà partagées sont supprimées.</p>
+      ${role() === 'coach' ? '' : `<label class="inline check-line"><input type="checkbox" id="share-toggle" ${chk(state.share)}><span>Partager mes données pseudonymisées pour améliorer les programmes</span></label>
+      <p class="hint">Sans nom, e-mail ni texte libre. <a href="privacy.html#partage" target="_blank" rel="noopener">Ce qui est partagé</a>. Si tu décoches, les données déjà partagées sont supprimées.</p>`}
       <div class="row"><button class="btn secondary" data-action="change-pass">Changer le mot de passe</button><button class="btn secondary" data-action="logout">Se déconnecter</button></div>
       <button class="btn danger" data-action="delete-account">Supprimer mon compte</button></div>`;
   }
@@ -230,19 +233,27 @@
     catch (e) { if (!confirm('Synchronisation impossible (' + CL.message(e) + ')\nLes dernières modifications seront perdues. Se déconnecter quand même ?')) return; }
     await CL.auth.signOut();
     localStorage.removeItem(STORAGE_NAME); state = load();
-    Object.assign(ui, { tab: 'today', step: 0, auth: 'login', authMsg: '', authInfo: '' });
+    clearTeamData();
+    Object.assign(ui, { tab: 'today', step: 0, auth: 'login', authMsg: '', authInfo: '', pickRole: false });
     render();
   }
 
   async function deleteAccount() {
     const ok = prompt('Supprimer le compte efface toutes tes données (compte, téléphone et données partagées). Cette action est définitive.\n\nPour confirmer, écris SUPPRIMER :');
     if (ok !== 'SUPPRIMER') return;
+    if (role() === 'coach' || (state.coach && state.coach.teamId)) await removeCoachFiles();
     try { await CL.data.deleteAccount(); }
     catch (e) { toast(CL.message(e)); return; }
     clearTimeout(syncTimer);
     localStorage.removeItem(STORAGE_NAME); state = load();
-    Object.assign(ui, { tab: 'today', step: 0, auth: 'login', authMsg: '', authInfo: 'Compte supprimé. Toutes tes données ont été effacées.' });
+    clearTeamData();
+    Object.assign(ui, { tab: 'today', step: 0, auth: 'login', authMsg: '', authInfo: 'Compte supprimé. Toutes tes données ont été effacées.', pickRole: false });
     render();
+  }
+
+  function clearTeamData() {
+    teamCache = { docs: [], notes: [] }; localStorage.removeItem(TEAM_CACHE);
+    Object.assign(coach, { loaded: false, teams: [], members: [], progress: {}, docs: [], notes: {}, error: '' });
   }
 
   window.addEventListener('agon-signed-out', () => { ui.auth = 'login'; ui.authMsg = 'Session expirée. Reconnecte-toi.'; render(); });
@@ -251,6 +262,8 @@
     if (!CL.enabled || !CL.user) return;
     if (document.hidden) { clearTimeout(syncTimer); syncNow(); }
     else if (Date.now() - lastPull > 5 * 60 * 1000) afterSignIn(); // données modifiées sur un autre appareil
+    else if (role() === 'player' && Date.now() - lastTeamPull > 60 * 1000) refreshTeam(); // nouveaux documents ou conseils
+    else if (role() === 'coach' && !coach.loading) loadCoach();
   });
 
   /* ================= INSTALLATION SUR LE TÉLÉPHONE ================= */
@@ -280,6 +293,7 @@
     { id: 'equipment', title: 'Matériel disponible' },
     { id: 'week', title: 'Votre semaine type' },
     { id: 'season', title: 'Calendrier de la saison' },
+    { id: 'team', title: 'Ton équipe' },
     { id: 'program', title: 'Programme existant' },
     { id: 'recovery', title: 'Sommeil et alimentation' },
     { id: 'injuries', title: 'Blessures' },
@@ -366,6 +380,13 @@
           <button class="chip ${p.nutrition[q.id] === true ? 'on' : ''}" data-action="nutri" data-id="${q.id}" data-v="1">Oui</button>
           <button class="chip ${p.nutrition[q.id] === false ? 'on' : ''}" data-action="nutri" data-id="${q.id}" data-v="0">Non</button></div></div>`).join('')}`;
       case 'injuries': return injuryEditor();
+      case 'team': {
+        if (!canCloud()) return '<p class="hint">Rejoindre l’équipe de ton préparateur physique demande un compte. Tu peux passer cette étape.</p>';
+        if (!state.team) return `<p>Ton préparateur physique utilise ${APP_NAME} ? Entre le code de l’équipe : ses programmes et documents arrivent dans ton app, adaptés à toi.</p>${teamJoinForm()}<p class="hint">Pas de code ? Passe cette étape : tu pourras rejoindre une équipe plus tard (Profil → Mon équipe).</p>`;
+        return `<div class="card info"><p>✓ Tu fais partie de <b>${h(state.team.name)}</b>${state.team.coachName ? ' (préparateur : ' + h(state.team.coachName) + ')' : ''}.</p></div>
+          ${teamShareBlock()}
+          ${myTeamDocs().filter(d => d.kind === 'program').map(d => `<div class="card"><p>📋 <b>${h(d.title)}</b></p>${P().program.source && P().program.source.docId === d.id ? '<p class="small">✓ Programme suivi</p>' : `<button class="btn small" data-action="doc-follow" data-id="${d.id}">Suivre ce programme</button>`}</div>`).join('')}`;
+      }
       case 'program': return programEditor();
       case 'summary': {
         const s = summaryLines();
@@ -428,10 +449,12 @@
     if (!pr.has || !pr.sessions.length) return '<p class="muted">Aucun programme importé : l’application génère le programme.</p>';
     const items = pr.sessions.reduce((a, s) => a.concat(s.items), []);
     const unknown = [...new Set(items.filter(i => !i.exoId).map(i => i.name))];
-    return `<p><b>${pr.sessions.length} séance(s)</b> sur ${pr.weeks} semaine(s) · ${items.filter(i => i.exoId).length}/${items.length} exercices reconnus · ${pr.active ? '<span class="badge">actif</span>' : '<span class="badge gray">en pause</span>'}</p>
+    const src = pr.source && pr.source.docId ? `<p>📋 Programme de ton préparateur : <b>${h(pr.source.title)}</b></p>` : '';
+    return `${src}<p><b>${pr.sessions.length} séance(s)</b> sur ${pr.weeks} semaine(s) · ${items.filter(i => i.exoId).length}/${items.length} exercices reconnus · ${pr.active ? '<span class="badge">actif</span>' : '<span class="badge gray">en pause</span>'}</p>
       <ul class="tips">${pr.sessions.map(s => `<li>${s.week ? 'S' + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : 'Jour libre'} – ${h(s.title)} (${s.items.length} exercices)</li>`).join('')}</ul>
       ${unknown.length ? `<p class="small muted">Non reconnus (non vérifiés) : ${h(unknown.join(', '))}</p>` : ''}
-      <button class="btn small secondary" data-action="pg-toggle">${pr.active ? 'Mettre en pause (revenir au programme généré)' : 'Réactiver le programme importé'}</button>`;
+      <button class="btn small secondary" data-action="pg-toggle">${pr.active ? 'Mettre en pause (revenir au programme généré)' : 'Réactiver le programme importé'}</button>
+      ${pr.source && pr.source.docId ? '<button class="btn small danger" data-action="doc-unfollow">Ne plus suivre ce programme</button>' : ''}`;
   }
 
   // Profils types illustrés (pictogrammes, aucune personne réelle).
@@ -491,8 +514,8 @@
       <div class="intro-content">
         <h1 class="logo">${APP_NAME}</h1>
         <p class="tagline">Ton préparateur physique de poche.</p>
-        <ul class="intro-points"><li>Programme adapté à ton poste et à ta saison</li><li>Séances ajustées à tes blessures et à ta forme</li><li>Ton propre programme ? Importe-le, l'app le vérifie</li></ul>
-        <button class="btn big" data-action="next">Commencer</button>
+        <ul class="intro-points"><li>Programme adapté à ton poste et à ta saison</li><li>Séances ajustées à tes blessures et à ta forme</li><li>Préparateur physique ? Partage tes programmes et suis ton équipe</li></ul>
+        <button class="btn big" data-action="pick-role">Commencer</button>
         <label class="link small">J'ai une sauvegarde : importer<input type="file" accept="application/json" id="import" hidden></label>
       </div></section>`;
   }
@@ -613,6 +636,7 @@
     return `<header class="banner"><div class="banner-bg">${RC.art.bannerScene()}</div><div class="banner-txt"><p class="small">${h(D.nice(today))}</p><h1>Salut ${h(P().name)} 👋</h1></div></header>
       ${installCard()}
       ${flashCard()}
+      ${teamTodayCards()}
       ${missingDebriefs()}
       ${injuryAlerts()}
       ${phaseCard(wp.ctx)}
@@ -1007,12 +1031,14 @@
       ${sec('Identité & mensurations', 1, `<p>${summaryLines().slice(0, 3).join('<br>')}</p>`)}
       ${sec('Semaine type', 7, `<p>${summaryLines()[3]}</p>`)}
       ${sec('Calendrier', 8, `<ul class="list">${p.matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map(m => `<li class="${m.date < D.today() ? 'muted' : ''}"><span>${h(D.nice(m.date, { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${h(matchLabel(m))}</span></li>`).join('') || '<li class="muted">Aucun match</li>'}</ul>`)}
+      ${teamCard()}
       ${sec('Programme importé', 'program', programSummary())}
       ${sec('Blessures', 'injuries', `<ul class="list">${p.injuries.map(i => `<li><span>${h(RC.injLabel(i))}<br><span class="small muted">${h(RC.STAGE[i.stage].label)} · douleur ${h(i.pain)}/10${i.active === false ? ' · guérie' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul>`)}
       ${sec('Sommeil', 'recovery', `<ul class="tips">${sl.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
       ${sec('Alimentation', 'recovery', `<p>Score : <b>${n.score}/${RC.NUTRI_Q.length}</b></p><ul class="tips"><li>${h(n.protein)}</li>${n.tips.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
       ${sec('Expérience & charges', 5, `<p>Squat ${h(p.maxes.squat || '—')} kg · Développé couché ${h(p.maxes.bench || '—')} kg · Soulevé de terre ${h(p.maxes.deadlift || '—')} kg · Tractions ${h(p.maxes.pullups || '—')}</p>`)}
       <div class="card"><h2>Bibliothèque d'exercices</h2><button class="btn secondary" data-action="library">Ouvrir la bibliothèque (${RC.EXOS.length} exercices)</button></div>
+      ${roleSwitchCard()}
       ${accountCard()}
       <div class="card"><h2>Données</h2><p class="hint">${CL.enabled && CL.user ? 'Tes données sont enregistrées dans ton compte et sur ce téléphone. Tu peux aussi exporter une copie.' : 'Les données restent sur ce téléphone. Exportez une sauvegarde régulièrement.'}</p>
         <div class="row"><button class="btn secondary" data-action="export">Exporter</button><label class="btn secondary">Importer<input type="file" accept="application/json" id="import" hidden></label></div>
@@ -1038,12 +1064,619 @@
       }).join('')}`;
   }
 
+  /* ================= RÔLE : JOUEUR OU PRÉPARATEUR PHYSIQUE ================= */
+  const role = () => state.role || (state.onboarded ? 'player' : null);
+  const canCloud = () => !!(CL.enabled && CL.user);
+
+  function renderRolePick() {
+    const coachOk = canCloud();
+    return `<section class="rolepage">
+      <h1 class="logo">${APP_NAME}</h1>
+      <h2>Comment vas-tu utiliser l’app ?</h2>
+      <button class="rolecard" data-action="set-role" data-role="player"><span class="ri">🏉</span><span><b>Je m’entraîne</b>
+        <span class="small">Joueur ou joueuse : programme adapté à ton poste, ta saison et tes blessures. Tu peux rejoindre l’équipe de ton préparateur physique.</span></span></button>
+      <button class="rolecard" data-action="set-role" data-role="coach" ${coachOk ? '' : 'disabled'}><span class="ri">📋</span><span><b>Je suis préparateur physique</b>
+        <span class="small">Partage tes programmes et documents avec l’équipe, suis la progression des joueurs qui l’acceptent et donne-leur des conseils.</span></span></button>
+      ${coachOk ? '' : '<p class="hint">Le mode préparateur physique demande un compte (connexion).</p>'}
+      <p class="hint center">Tu pourras changer plus tard dans le Profil.</p>
+      <p class="center"><button class="link" data-action="role-back">← Retour</button></p></section>`;
+  }
+
+  function setRole(r) {
+    state.role = r;
+    if (r === 'coach') { state.coach = state.coach || { name: P().name || '', teamId: null }; coach.loaded = false; ui.tab = 'c-team'; }
+    else { ui.tab = 'today'; if (!state.onboarded) ui.step = 1; }
+    ui.pickRole = false;
+    save(); render(); window.scrollTo(0, 0);
+  }
+
+  function roleSwitchCard() {
+    const toCoach = role() !== 'coach';
+    return `<div class="card"><h2>Rôle</h2><p class="small">${toCoach ? 'Tu es en mode <b>joueur</b>.' : 'Tu es en mode <b>préparateur physique</b>.'}</p>
+      <button class="btn secondary" data-action="switch-role" data-role="${toCoach ? 'coach' : 'player'}" ${toCoach && !canCloud() ? 'disabled' : ''}>${toCoach ? '📋 Passer en mode préparateur physique' : '🏉 Passer en mode joueur (m’entraîner)'}</button>
+      <p class="hint">Tes données des deux modes sont gardées.</p></div>`;
+  }
+
+  /* ================= ÉQUIPE (CÔTÉ JOUEUR) ================= */
+  const TEAM_CACHE = 'agon.teamCache'; // documents et conseils reçus, gardés pour une consultation hors ligne
+  let teamCache = (function () { try { return JSON.parse(localStorage.getItem(TEAM_CACHE)) || { docs: [], notes: [] }; } catch (e) { return { docs: [], notes: [] }; } })();
+  let teamLoading = false, lastTeamPull = 0;
+  function storeTeamCache() { try { localStorage.setItem(TEAM_CACHE, JSON.stringify(teamCache)); } catch (e) { /* stockage plein */ } }
+  const myTeamDocs = () => (state.team ? teamCache.docs.filter(d => d.team_id === state.team.id && RC.team.forPlayer(d, P())) : []);
+  const myNotes = () => (state.team ? teamCache.notes.filter(n => n.team_id === state.team.id) : []);
+
+  // Ne pas redessiner l'écran pendant une saisie.
+  function softRender() {
+    const a = document.activeElement;
+    if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && app.contains(a)) return;
+    if (['session', 'debrief', 'food'].includes(ui.tab) || ui.editing) return;
+    render();
+  }
+
+  async function refreshTeam() {
+    if (!canCloud() || role() !== 'player' || teamLoading) return;
+    teamLoading = true;
+    try {
+      const ms = await CL.team.myMemberships();
+      lastTeamPull = Date.now();
+      const m = ms.find(x => state.team && x.team_id === state.team.id) || ms[0];
+      if (!m) {
+        if (state.team) { state.team = null; save(); }
+        teamCache = { docs: [], notes: [] }; storeTeamCache(); softRender(); return;
+      }
+      const t = m.teams || {};
+      const was = state.team ? state.team.share : null;
+      state.team = { id: m.team_id, name: t.name || 'Équipe', club: t.club || '', coachName: t.coach_name || '', share: !!m.share_progress };
+      if (was !== state.team.share) state.teamSentSig = null;
+      if (P().name && m.display_name !== P().name) CL.team.updateMembership(m.team_id, { display_name: P().name }).catch(() => {});
+      const [docs, notes] = await Promise.all([CL.team.docs(m.team_id), CL.team.myNotes()]);
+      teamCache = { docs, notes, at: new Date().toISOString() }; storeTeamCache();
+      updateFollowedProgram();
+      save(); softRender();
+    } catch (e) { /* hors ligne : on garde les données en cache */ }
+    finally { teamLoading = false; }
+  }
+
+  async function pushProgress() {
+    if (role() !== 'player' || !state.onboarded || !state.team || !state.team.share) return;
+    const s = RC.team.summary(state), sg = RC.team.sig(s);
+    if (sg === state.teamSentSig) return;
+    try { await CL.team.pushProgress(state.team.id, s); state.teamSentSig = sg; }
+    catch (e) { if (!e.offline && e.status >= 400 && e.status < 500) refreshTeam(); } // plus membre, ou accord retiré ailleurs
+  }
+
+  async function joinTeam() {
+    const inp = document.getElementById('team-code');
+    const code = (inp && inp.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) return toast('Le code d’équipe a 6 caractères.');
+    if (state.team && !confirm('Quitter « ' + state.team.name + ' » pour rejoindre la nouvelle équipe ?')) return;
+    try {
+      if (state.team) await CL.team.leave(state.team.id);
+      const t = await CL.team.join(code, P().name || '');
+      state.team = { id: t.id, name: t.name, club: t.club || '', coachName: t.coach_name || '', share: false };
+      state.teamSentSig = null; save();
+      toast('Bienvenue dans l’équipe ' + t.name + ' ✓');
+      await refreshTeam();
+    } catch (e) { toast(CL.message(e)); }
+    render();
+  }
+
+  async function leaveTeam() {
+    if (!state.team || !confirm('Quitter l’équipe « ' + state.team.name + ' » ? Ton préparateur ne verra plus ton suivi. Le programme d’équipe que tu suis est gardé.')) return;
+    try { await CL.team.leave(state.team.id); } catch (e) { return toast(CL.message(e)); }
+    state.team = null; state.teamSentSig = null; teamCache = { docs: [], notes: [] }; storeTeamCache();
+    save(); render(); toast('Tu as quitté l’équipe.');
+  }
+
+  async function setTeamShare(on) {
+    if (!state.team) return;
+    try {
+      await CL.team.updateMembership(state.team.id, { share_progress: on, share_at: on ? new Date().toISOString() : null });
+      state.team.share = on; state.teamSentSig = null; save();
+      if (on) { await pushProgress(); toast('Ton préparateur peut voir ta progression ✓'); }
+      else toast('Suivi arrêté : ton préparateur ne voit plus ta progression.');
+    } catch (e) { toast(CL.message(e)); }
+    render();
+  }
+
+  // Suivre un programme partagé par le préparateur : il remplace le programme importé (gardé de côté).
+  function followProgram(doc) {
+    const p = P(), pr = p.program;
+    const r = RC.parseProgram(doc.body || '', doc.program_kind || 'text');
+    if (!r.sessions.length) return toast('Ce programme ne contient pas de séance lisible. Préviens ton préparateur.');
+    if (!(pr.source && pr.source.docId) && pr.has && pr.sessions.length) {
+      if (!confirm('Tu suis déjà ton propre programme. Le remplacer par celui de ton préparateur ? (Ton programme est gardé : tu pourras y revenir.)')) return;
+      p.programBackup = JSON.parse(JSON.stringify(pr));
+    }
+    p.program = Object.assign({}, pr, {
+      has: true, active: true, text: doc.body, kind: doc.program_kind || 'text', sessions: r.sessions, weeks: r.weeks,
+      startDate: doc.start_date || D.today(), source: { teamId: doc.team_id, docId: doc.id, title: doc.title, updatedAt: doc.updated_at },
+    });
+    save(); render(); toast('Programme suivi ✓ L’app l’adapte à ton poste, tes blessures et tes matchs.');
+  }
+
+  function unfollowProgram() {
+    const p = P();
+    if (!confirm('Arrêter de suivre le programme de ton préparateur ?')) return;
+    if (p.programBackup) { p.program = p.programBackup; delete p.programBackup; }
+    else p.program = Object.assign({}, p.program, { has: false, active: false, sessions: [], text: '', source: null });
+    save(); render(); toast(p.program.active ? 'Retour à ton programme.' : 'Retour au programme créé par l’app.');
+  }
+
+  // Le préparateur a modifié le programme suivi : mise à jour automatique.
+  function updateFollowedProgram() {
+    const pr = P().program, src = pr && pr.source;
+    if (!src || !src.docId) return;
+    const doc = teamCache.docs.find(d => d.id === src.docId);
+    if (!doc || doc.kind !== 'program' || String(doc.updated_at) <= String(src.updatedAt)) return;
+    const r = RC.parseProgram(doc.body || '', doc.program_kind || 'text');
+    if (!r.sessions.length) return;
+    Object.assign(pr, { text: doc.body, kind: doc.program_kind || 'text', sessions: r.sessions, weeks: r.weeks, startDate: doc.start_date || pr.startDate });
+    pr.source = Object.assign({}, src, { title: doc.title, updatedAt: doc.updated_at });
+    ui.flash = (ui.flash || []).concat(['📋 Ton préparateur a mis à jour le programme « ' + h(doc.title) + ' ». Tes séances sont recalculées.']);
+  }
+
+  async function openTeamFile(path, name) {
+    const w = window.open('', '_blank'); // ouvert tout de suite (sinon bloqué par le téléphone)
+    try {
+      const blob = await CL.team.fileBlob(path);
+      const url = URL.createObjectURL(blob);
+      if (w) w.location = url;
+      else { const a = document.createElement('a'); a.href = url; a.download = name || 'document'; a.click(); }
+    } catch (e) { if (w) w.close(); toast(CL.message(e)); }
+  }
+
+  async function markNotesRead() {
+    const ids = myNotes().filter(n => !n.read_at).map(n => n.id);
+    if (!ids.length) return;
+    try { await CL.team.markRead(ids); } catch (e) { return toast(CL.message(e)); }
+    const now = new Date().toISOString();
+    teamCache.notes.forEach(n => { if (ids.includes(n.id)) n.read_at = now; });
+    storeTeamCache(); render();
+  }
+
+  const fmtDateTime = iso => new Date(iso).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' }) + ' à ' + new Date(iso).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
+  const audienceLabel = a => ({ all: 'Toute l’équipe', avants: 'Avants', 'trois-quarts': 'Trois-quarts' }[a] || 'Toute l’équipe');
+
+  function teamJoinForm() {
+    return `<label>Code de l’équipe (6 caractères)<input id="team-code" autocapitalize="characters" autocomplete="off" maxlength="8" placeholder="ex. K7RM2P" style="text-transform:uppercase;letter-spacing:.15em"></label>
+      <button class="btn" data-action="team-join">Rejoindre l’équipe</button>
+      <p class="hint">Ton préparateur physique te donne ce code. En rejoignant, il voit ton prénom dans la liste de l’équipe. Il ne voit ta progression que si tu l’acceptes.</p>`;
+  }
+
+  function teamShareBlock() {
+    return `<label class="inline check-line"><input type="checkbox" id="team-share" ${chk(state.team.share)}><span>Mon préparateur physique peut voir ma progression et me donner des conseils</span></label>
+      <details class="hint"><summary>Ce qu’il voit</summary><p><b>Partagé</b> : prénom, postes, niveau, âge, poids ; forme du jour (score) ; séances des 6 dernières semaines (type, effort, durée, ressenti, douleur maximale et zone) ; charge d’entraînement ; assiduité ; charges maximales estimées ; tests ; blessures et zones ménagées (zone, stade, douleur) ; programme suivi ; prochain match.</p>
+        <p><b>Jamais partagé</b> : e-mail, commentaires, repas, suivi du cycle, grossesse, détail du sommeil, fichiers joints.</p>
+        <p>Tu peux décocher à tout moment : le suivi partagé est effacé tout de suite.</p></details>`;
+  }
+
+  function teamCard() {
+    if (!canCloud()) return '';
+    if (!state.team) return `<div class="card"><h2>👥 Mon équipe</h2><p class="small">Ton club utilise ${APP_NAME} ? Rejoins l’équipe de ton préparateur physique : ses programmes s’intègrent à tes séances.</p>${teamJoinForm()}</div>`;
+    const t = state.team;
+    return `<div class="card"><h2>👥 Mon équipe</h2><p><b>${h(t.name)}</b>${t.club ? ' · ' + h(t.club) : ''}${t.coachName ? `<br><span class="small muted">Préparateur physique : ${h(t.coachName)}</span>` : ''}</p>
+      ${teamShareBlock()}
+      <div class="row"><button class="btn secondary" data-action="tab" data-tab="team">Documents et conseils</button><button class="btn danger" data-action="team-leave">Quitter l’équipe</button></div></div>`;
+  }
+
+  // Écran « Aujourd'hui » : conseils non lus et programme d'équipe à suivre.
+  function teamTodayCards() {
+    if (!state.team) return '';
+    let out = '';
+    const unread = myNotes().filter(n => !n.read_at);
+    if (unread.length) out += `<div class="card coachnote"><h2>💬 ${h(state.team.coachName || 'Ton préparateur')} t’a écrit</h2>
+      ${unread.slice(0, 3).map(n => `<div class="note"><p>${h(n.body).replace(/\n/g, '<br>')}</p><p class="small muted">${h(fmtDateTime(n.created_at))}</p></div>`).join('')}
+      <div class="row"><button class="btn small" data-action="notes-read">Lu ✓</button><button class="btn small secondary" data-action="tab" data-tab="team">Tout voir</button></div></div>`;
+    const src = P().program.source;
+    const prog = myTeamDocs().find(d => d.kind === 'program' && !(src && src.docId === d.id) && !(state.dismissedDocs || []).includes(d.id));
+    if (prog) out += `<div class="card info"><h2>📋 Nouveau programme de ton préparateur</h2><p><b>${h(prog.title)}</b> · ${h(audienceLabel(prog.audience))}</p>
+      <p class="small">L’app le suit et l’adapte à toi : charges en % converties avec tes maxima, exercices remplacés si une blessure l’impose, alertes avant les matchs.</p>
+      <div class="row"><button class="btn small" data-action="doc-follow" data-id="${prog.id}">Suivre ce programme</button><button class="btn small secondary" data-action="doc-dismiss" data-id="${prog.id}">Plus tard</button></div></div>`;
+    return out;
+  }
+
+  function renderTeam() {
+    if (!state.team) return `<header class="top"><h1>Équipe</h1></header>${teamCard()}`;
+    const t = state.team, src = P().program.source;
+    const docs = myTeamDocs(), notes = myNotes();
+    const docItem = d => {
+      const following = src && src.docId === d.id;
+      const open = ui.open['doc' + d.id];
+      let preview = '';
+      if (open && d.kind === 'program') {
+        const r = RC.parseProgram(d.body || '', d.program_kind || 'text');
+        preview = `<ul class="tips">${r.sessions.map(s => `<li>${s.week ? 'S' + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : 'Jour libre'} – ${h(s.title)} (${s.items.length} exercices)</li>`).join('')}</ul>`;
+      } else if (open && d.body) preview = `<p class="doc-body">${h(d.body).replace(/\n/g, '<br>')}</p>`;
+      return `<li class="col"><div class="row between"><span><b>${d.kind === 'program' ? '📋' : '📄'} ${h(d.title)}</b>${following ? ' <span class="badge">suivi</span>' : ''}<br>
+          <span class="small muted">${d.kind === 'program' ? 'Programme' : 'Document'} · ${h(audienceLabel(d.audience))} · ${h(D.nice(String(d.updated_at).slice(0, 10), { day: 'numeric', month: 'short' }))}</span></span></div>
+        ${preview}
+        <div class="row">${d.body ? `<button class="btn small secondary" data-action="doc-toggle" data-id="${d.id}">${open ? 'Masquer' : d.kind === 'program' ? 'Voir les séances' : 'Lire'}</button>` : ''}
+          ${d.file_path ? `<button class="btn small secondary" data-action="doc-file" data-path="${h(d.file_path)}" data-name="${h(d.file_name || '')}">📎 ${h(d.file_name || 'Fichier')}</button>` : ''}
+          ${d.kind === 'program' ? (following ? '<button class="btn small danger" data-action="doc-unfollow">Ne plus suivre</button>' : `<button class="btn small" data-action="doc-follow" data-id="${d.id}">Suivre</button>`) : ''}</div></li>`;
+    };
+    return `<header class="top"><h1>${h(t.name)}</h1><p class="muted small">${t.club ? h(t.club) + ' · ' : ''}${t.coachName ? 'Préparateur : ' + h(t.coachName) : 'Équipe'}</p></header>
+      <div class="card"><h2>💬 Conseils de ton préparateur</h2>
+        ${t.share ? '' : '<p class="small muted">Pour recevoir des conseils personnels, autorise ton préparateur à voir ta progression (Profil → Mon équipe).</p>'}
+        <ul class="list">${notes.map(n => `<li class="col ${n.read_at ? '' : 'unread'}"><p>${h(n.body).replace(/\n/g, '<br>')}</p><span class="small muted">${h(fmtDateTime(n.created_at))}</span></li>`).join('') || '<li class="muted">Aucun conseil pour le moment.</li>'}</ul>
+        ${notes.some(n => !n.read_at) ? '<button class="btn small secondary" data-action="notes-read">Tout marquer comme lu</button>' : ''}</div>
+      <div class="card"><h2>📚 Documents de l’équipe</h2>
+        <ul class="list">${docs.map(docItem).join('') || '<li class="muted">Aucun document partagé pour le moment.</li>'}</ul>
+        <p class="hint">Un programme suivi remplace le programme créé par l’app. Il reste adapté à toi : charges en % calculées avec tes maxima, exercices déconseillés remplacés selon tes blessures, alertes la veille et le lendemain des matchs, compléments (ischios, cou) ajoutés s’ils manquent.</p>
+        <button class="btn small secondary" data-action="team-refresh">↻ Actualiser</button></div>
+      ${teamCard()}`;
+  }
+
+  /* ================= PRÉPARATEUR PHYSIQUE ================= */
+  const coach = { loaded: false, loading: false, teams: [], members: [], progress: {}, docs: [], notes: {}, error: '' };
+  const curTeam = () => coach.teams.find(t => t.id === (state.coach || {}).teamId) || coach.teams[0] || null;
+
+  async function loadCoach() {
+    if (!canCloud() || coach.loading) return;
+    coach.loading = true; coach.error = '';
+    try {
+      coach.teams = await CL.team.myTeams();
+      const t = curTeam();
+      if (t) {
+        if (state.coach.teamId !== t.id) { state.coach.teamId = t.id; save(); }
+        const [members, progress, docs] = await Promise.all([CL.team.members(t.id), CL.team.progress(t.id), CL.team.docs(t.id)]);
+        coach.members = members; coach.docs = docs;
+        coach.progress = Object.fromEntries(progress.map(p => [p.user_id, p]));
+      } else { coach.members = []; coach.docs = []; coach.progress = {}; }
+      coach.loaded = true;
+    } catch (e) { coach.error = CL.message(e); coach.loaded = true; }
+    finally { coach.loading = false; }
+    softRender();
+  }
+
+  function renderCoachSetup() {
+    const c = state.coach || {};
+    return `<div class="wizard"><h1>Ton équipe</h1>
+      <p class="small">Crée l’équipe que tu prépares. Tu recevras un code à donner aux joueurs : ils le saisissent dans l’app pour rejoindre l’équipe.</p>
+      <label>Ton prénom et nom <span class="small muted">(vu par les joueurs)</span><input id="c-name" value="${h(c.name || '')}" autocomplete="name"></label>
+      <label>Club<input id="c-club" value="${h(c.club || '')}" placeholder="ex. Rugby Club de Lausanne"></label>
+      <label>Équipe<input id="c-team" placeholder="ex. Seniors, U18, Féminines"></label>
+      <button class="btn big" data-action="c-create">Créer l’équipe</button>
+      ${coach.error ? `<div class="card warn small">${h(coach.error)}</div>` : ''}
+      <p class="center"><button class="link" data-action="switch-role" data-role="player">← Je préfère m’entraîner (mode joueur)</button></p></div>`;
+  }
+
+  async function createTeam(fromProfile) {
+    const v = id => ((document.getElementById(id) || {}).value || '').trim();
+    const name = v('c-team'); if (!name) return toast('Donne un nom à l’équipe.');
+    if (!fromProfile) { state.coach.name = v('c-name'); state.coach.club = v('c-club'); if (!state.coach.name) return toast('Indique ton nom.'); }
+    try {
+      const t = await CL.team.createTeam(name, fromProfile ? v('c-club') || state.coach.club : state.coach.club, state.coach.name);
+      state.coach.teamId = t.id; save();
+      coach.loaded = false; ui.tab = 'c-team'; await loadCoach();
+      toast('Équipe créée ✓ Partage le code avec les joueurs.');
+    } catch (e) { toast(CL.message(e)); }
+  }
+
+  function shareCode(t) {
+    const url = location.origin + location.pathname;
+    const text = `Rejoins l’équipe « ${t.name} »${t.club ? ' (' + t.club + ')' : ''} sur ${APP_NAME}, l’app de préparation physique.\n1. Ouvre ${url}\n2. Crée ton compte, choisis « Je m’entraîne »\n3. Code de l’équipe : ${t.code}`;
+    if (navigator.share) navigator.share({ title: APP_NAME + ' – ' + t.name, text }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Message copié : colle-le dans le groupe de l’équipe'), () => prompt('Copie ce message :', text));
+    else prompt('Copie ce message :', text);
+  }
+
+  const levelRank = { red: 0, warn: 1, gray: 2 };
+  function playerRow(m) {
+    const pr = coach.progress[m.user_id];
+    const s = pr && pr.summary;
+    if (!m.share_progress || !s) return `<li class="player muted"><span><b>${h(m.display_name || 'Joueur')}</b><br><span class="small">${m.share_progress ? 'Suivi partagé : en attente de la première synchronisation' : 'N’a pas partagé son suivi'}</span></span>
+      <button class="icon" data-action="c-remove" data-id="${m.user_id}" aria-label="Retirer de l’équipe">✕</button></li>`;
+    const al = RC.team.alerts(s).sort((a, b) => levelRank[a.level] - levelRank[b.level]);
+    const last = (s.readiness || []).slice(-1)[0];
+    const pos = (s.positions || []).map(x => RC.POSITION[x] ? RC.POSITION[x].label.replace(/\s*\(.*\)/, '') : x).join(' / ');
+    return `<li class="player" data-action="c-player" data-id="${m.user_id}"><span class="pscore ${last && D.diff(D.today(), last.date) <= 1 ? last.level : ''}">${last && D.diff(D.today(), last.date) <= 1 ? last.score : '–'}</span>
+      <span class="pmain"><b>${h(m.display_name || s.name || 'Joueur')}</b> <span class="small muted">${h(pos)}</span><br>
+        ${al.length ? al.slice(0, 3).map(a => `<span class="tag ${a.level}">${h(a.text)}</span>`).join('') : '<span class="tag ok">RAS</span>'}</span><span class="muted">›</span></li>`;
+  }
+
+  function renderCoachTeam() {
+    if (!coach.loaded) { loadCoach(); return '<header class="top"><h1>Équipe</h1></header><p class="muted">Chargement…</p>'; }
+    if (coach.error && !coach.teams.length) return `<header class="top"><h1>Équipe</h1></header><div class="card warn">${h(coach.error)}</div><button class="btn secondary" data-action="c-reload">Réessayer</button>`;
+    const t = curTeam();
+    if (!t) return renderCoachSetup();
+    const sharing = coach.members.filter(m => m.share_progress && coach.progress[m.user_id]);
+    const sorted = coach.members.slice().sort((a, b) => {
+      const sa = coach.progress[a.user_id], sb = coach.progress[b.user_id];
+      const ra = sa && a.share_progress ? Math.min(3, ...RC.team.alerts(sa.summary).map(x => levelRank[x.level])) : 9;
+      const rb = sb && b.share_progress ? Math.min(3, ...RC.team.alerts(sb.summary).map(x => levelRank[x.level])) : 9;
+      return ra - rb || String(a.display_name).localeCompare(String(b.display_name));
+    });
+    const reds = sharing.filter(m => RC.team.alerts(coach.progress[m.user_id].summary).some(a => a.level === 'red')).length;
+    return `<header class="top"><h1>${h(t.name)}</h1><p class="muted small">${t.club ? h(t.club) + ' · ' : ''}${coach.members.length} joueur(s) · ${sharing.length} partagent leur suivi</p>
+        ${coach.teams.length > 1 ? `<div class="chips">${coach.teams.map(x => `<button class="chip ${x.id === t.id ? 'on' : ''}" data-action="c-team-pick" data-id="${x.id}">${h(x.name)}</button>`).join('')}</div>` : ''}</header>
+      ${coach.error ? `<div class="card warn small">${h(coach.error)}</div>` : ''}
+      <div class="card code-card"><p class="small muted">Code de l’équipe</p><div class="code">${h(t.code)}</div>
+        <button class="btn" data-action="c-share-code">📤 Inviter les joueurs</button>
+        <p class="hint">Les joueurs créent un compte, choisissent « Je m’entraîne » et saisissent ce code (Profil → Mon équipe).</p></div>
+      ${reds ? `<div class="card warn"><b>${reds} joueur(s) à surveiller</b> : forme basse, charge en pic, douleur ou blessure.</div>` : ''}
+      <div class="card"><div class="row between"><h2>Joueurs</h2><button class="link" data-action="c-reload">↻ Actualiser</button></div>
+        <ul class="list players">${sorted.map(playerRow).join('') || '<li class="muted">Aucun joueur pour le moment. Partage le code de l’équipe.</li>'}</ul>
+        <p class="hint">Score = forme du jour (0-100) noté le matin par le joueur. Tu vois le détail seulement pour les joueurs qui l’ont accepté.</p></div>`;
+  }
+
+  async function openCoachPlayer(userId) {
+    ui.cPlayer = userId; ui.tab = 'c-player'; render(); window.scrollTo(0, 0);
+    const t = curTeam(); if (!t) return;
+    try { coach.notes[userId] = await CL.team.notesFor(t.id, userId); } catch (e) { coach.notes[userId] = coach.notes[userId] || []; }
+    if (ui.tab === 'c-player') softRender();
+  }
+
+  function renderCoachPlayer() {
+    const m = coach.members.find(x => x.user_id === ui.cPlayer);
+    const pr = m && coach.progress[m.user_id];
+    const back = '<button class="link" data-action="tab" data-tab="c-team">← Équipe</button>';
+    if (!m) return `<header class="top">${back}</header><p class="muted">Joueur introuvable.</p>`;
+    if (!m.share_progress || !pr) return `<header class="top">${back}<h1>${h(m.display_name)}</h1></header><div class="card info">Ce joueur n’a pas (encore) partagé son suivi.</div>`;
+    const s = pr.summary, today = D.today();
+    const al = RC.team.alerts(s);
+    const pos = (s.positions || []).map(x => RC.POSITION[x] ? RC.POSITION[x].label : x).join(' / ');
+    const lvl = (RC.LEVELS.find(l => l.id === s.level) || {}).label || '';
+    // Forme sur 28 jours
+    const byDate = Object.fromEntries((s.readiness || []).map(r => [r.date, r]));
+    const bars = [];
+    for (let k = 27; k >= 0; k--) { const d = D.add(today, -k), r = byDate[d]; bars.push(`<div class="bar" title="${d}"><div class="${r ? r.level : ''}" style="height:${r ? r.score : 0}%"></div><span>${k % 7 === 0 ? D.parse(d).getDate() : ''}</span></div>`); }
+    const L = s.load || {}, weeks = L.weeks || [];
+    const maxW = Math.max(1, ...weeks.map(w => w.load));
+    const ltxt = L.ratio == null ? 'Rapport charge récente / habituelle disponible après 3 semaines de bilans.' : `Charge des 7 derniers jours : ${Number(L.ratio).toFixed(2).replace('.', ',')} × la charge habituelle (${{ pic: 'hausse trop rapide', hausse: 'hausse marquée', baisse: 'en baisse', ok: 'progression maîtrisée' }[L.level] || ''}).`;
+    const tests = RC.TESTS.map(t => {
+      const hist = (s.tests || []).filter(x => x.test === t.id);
+      if (!hist.length) return '';
+      const last = hist[hist.length - 1];
+      const first = hist[0];
+      const delta = hist.length > 1 ? last.value - first.value : null;
+      const good = delta == null || t.better === 'none' ? '' : (t.better === 'low' ? delta < 0 : delta > 0) ? 'up' : delta === 0 ? '' : 'down';
+      return `<li><span><b>${h(t.label)}</b><br><span class="small muted">${h(last.value)} ${h(t.unit)} (${h(D.nice(last.date, { day: 'numeric', month: 'short' }))})${delta != null ? ` · <span class="trend ${good}">${delta > 0 ? '+' : ''}${Math.round(delta * 100) / 100} ${h(t.unit)} depuis le ${h(D.nice(first.date, { day: 'numeric', month: 'short' }))}</span>` : ''}</span></span>${sparkline(hist.map(x => x.value))}</li>`;
+    }).join('');
+    const feelIcon = f => (FEELS.find(x => x[0] === Number(f)) || [])[1] || '';
+    const notes = coach.notes[m.user_id];
+    const mx = s.maxes || {};
+    return `<header class="top">${back}<h1>${h(m.display_name || s.name)}</h1>
+        <p class="muted small">${h(pos)}${lvl ? ' · ' + h(lvl) : ''}${s.age ? ' · ' + h(s.age) + ' ans' : ''}${s.weight ? ' · ' + h(s.weight) + ' kg' : ''}</p>
+        <p class="small muted">Mis à jour ${h(fmtDateTime(pr.updated_at))}${s.phase && RC.PHASES[s.phase] ? ' · phase : ' + h(RC.PHASES[s.phase].label) : ''}${s.nextMatch ? ' · prochain match : ' + h(D.nice(s.nextMatch.date, { day: 'numeric', month: 'short' })) : ''}</p></header>
+      ${al.length ? `<div class="card ${al.some(a => a.level === 'red') ? 'warn' : 'info'}">${al.map(a => `<p><span class="tag ${a.level}">${h(a.text)}</span></p>`).join('')}</div>` : '<div class="card info small">Rien à signaler.</div>'}
+      <div class="card"><h2>💬 Conseils</h2>
+        <textarea id="c-note" rows="3" placeholder="Ex. : bonne progression au squat. Cette semaine, garde 1 série en moins le jeudi et soigne ton sommeil."></textarea>
+        <button class="btn" data-action="c-send-note">Envoyer au joueur</button>
+        <ul class="list">${notes ? notes.map(n => `<li class="col"><p>${h(n.body).replace(/\n/g, '<br>')}</p><div class="row between"><span class="small muted">${h(fmtDateTime(n.created_at))} · ${n.read_at ? 'lu ✓' : 'non lu'}</span><button class="link small" data-action="c-del-note" data-id="${n.id}">Supprimer</button></div></li>`).join('') || '<li class="muted">Aucun conseil envoyé.</li>' : '<li class="muted">Chargement…</li>'}</ul></div>
+      <div class="card"><h2>Forme (28 jours)</h2><div class="bars">${bars.join('')}</div></div>
+      <div class="card"><h2>Charge d’entraînement</h2><div class="bars wk">${weeks.map(w => `<div class="bar"><div class="${L.level === 'pic' && w === weeks[weeks.length - 1] ? 'bas' : 'ok'}" style="height:${Math.round(100 * w.load / maxW)}%"></div><span>${w.load}</span></div>`).join('')}</div><p class="small">${h(ltxt)}</p></div>
+      <div class="card"><h2>Assiduité (séances perso)</h2><div class="adh">${(s.adherence || []).map(w => `<div><b>${w.done}/${w.planned}</b><span class="small muted">sem. du ${D.parse(w.mon).getDate()}/${D.parse(w.mon).getMonth() + 1}</span></div>`).join('') || '<p class="muted small">Pas encore de semaine complète.</p>'}</div>
+        <p class="small">${s.program ? (s.program.team ? '📋 Suit ton programme « ' + h(s.program.title) + ' »' : '📋 Suit son propre programme') : '⚙️ Suit le programme créé par l’app'}</p></div>
+      <div class="card"><h2>Blessures et douleurs</h2><ul class="list">${(s.injuries || []).map(i => `<li><span>${h(i.label)}<br><span class="small muted">${h((RC.STAGE[i.stage] || {}).label || i.stage)} · douleur ${h(i.pain)}/10${i.temp && i.until ? ' · ménagée jusqu’au ' + h(D.nice(i.until, { day: 'numeric', month: 'short' })) : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul></div>
+      <div class="card"><h2>Charges maximales estimées</h2><ul class="list"><li><span>Squat</span><b>${h(mx.squat || '—')} kg</b></li><li><span>Développé couché</span><b>${h(mx.bench || '—')} kg</b></li><li><span>Soulevé de terre</span><b>${h(mx.deadlift || '—')} kg</b></li><li><span>Tractions</span><b>${h(mx.pullups || '—')}</b></li></ul></div>
+      <div class="card"><h2>Tests physiques</h2><ul class="list">${tests || '<li class="muted">Aucun test enregistré.</li>'}</ul></div>
+      <div class="card"><h2>Séances (6 semaines)</h2><ul class="list">${(s.sessions || []).slice(0, 30).map(x => `<li><span>${h(x.label)} ${feelIcon(x.feel)}<br><span class="small muted">${h(D.nice(x.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${x.rpe ? ' · effort ' + x.rpe + '/10' : ''}${x.minutes ? ' · ' + x.minutes + ' min' : ''}${x.part === 'absent' ? ' · absent' : ''}${x.total ? ' · ' + x.done + '/' + x.total + ' exercices' : ''}${x.maxPain >= 4 ? ' · <span class="trend down">douleur ' + x.maxPain + '/10' + (x.painZones && x.painZones.length ? ' (' + h(x.painZones.join(', ')) + ')' : '') + '</span>' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune séance.</li>'}</ul></div>
+      <button class="btn danger" data-action="c-remove" data-id="${m.user_id}">Retirer de l’équipe</button>`;
+  }
+
+  async function sendNote() {
+    const ta = document.getElementById('c-note'); const body = (ta && ta.value || '').trim();
+    if (!body) return toast('Écris ton conseil.');
+    const t = curTeam();
+    try {
+      const n = await CL.team.addNote(t.id, ui.cPlayer, body);
+      coach.notes[ui.cPlayer] = [n].concat(coach.notes[ui.cPlayer] || []);
+      ta.value = ''; toast('Conseil envoyé ✓'); render();
+    } catch (e) { toast(CL.message(e)); }
+  }
+
+  /* ----- Documents du préparateur ----- */
+  function renderCoachDocs() {
+    if (!coach.loaded) { loadCoach(); return '<header class="top"><h1>Documents</h1></header><p class="muted">Chargement…</p>'; }
+    const t = curTeam();
+    if (!t) return renderCoachSetup();
+    const followers = id => coach.members.filter(m => { const p = coach.progress[m.user_id]; return m.share_progress && p && p.summary.program && p.summary.program.docId === id; }).length;
+    return `<header class="top"><h1>Documents</h1><p class="muted small">Partagés avec ${h(t.name)}</p></header>
+      <button class="btn big" data-action="c-doc-new" data-kind="program">+ Programme d’entraînement</button>
+      <button class="btn secondary" data-action="c-doc-new" data-kind="doc" style="width:100%">+ Document à consulter (PDF, photo, consignes)</button>
+      <div class="card"><ul class="list">${coach.docs.map(d => `<li><span><b>${d.kind === 'program' ? '📋' : '📄'} ${h(d.title)}</b><br>
+          <span class="small muted">${d.kind === 'program' ? 'Programme' : 'Document'} · ${h(audienceLabel(d.audience))} · modifié le ${h(D.nice(String(d.updated_at).slice(0, 10), { day: 'numeric', month: 'short' }))}${d.file_name ? ' · 📎' : ''}${d.kind === 'program' ? ' · suivi par ' + followers(d.id) + ' joueur(s) partageant leur suivi' : ''}</span></span>
+          <button class="btn small secondary" data-action="c-doc-edit" data-id="${d.id}">Modifier</button></li>`).join('') || '<li class="muted">Aucun document. Commence par un programme : chaque joueur le reçoit, adapté à son poste, ses blessures et son calendrier.</li>'}</ul></div>
+      <div class="card info small"><b>Comment l’app utilise tes programmes</b><ul class="tips">
+        <li>Chaque joueur choisit de suivre le programme ; il remplace le programme créé par l’app.</li>
+        <li>Les charges en % sont converties en kg avec les maxima de chaque joueur.</li>
+        <li>Un exercice incompatible avec une blessure est signalé et remplacé ; un bloc de soins est ajouté.</li>
+        <li>Alerte si une séance lourde tombe la veille ou le lendemain d’un match ; compléments proposés s’ils manquent (Nordic, cou, réceptions pour les joueuses).</li>
+        <li>Quand tu modifies le programme, il se met à jour chez les joueurs.</li></ul></div>`;
+  }
+
+  function startDocEdit(id, kind) {
+    const d = id ? coach.docs.find(x => x.id === id) : null;
+    ui.docEdit = d ? Object.assign({}, d) : { kind: kind || 'program', title: '', audience: 'all', body: '', program_kind: 'text', start_date: D.monday(D.add(D.today(), 7)), file_path: null, file_name: null, file_type: null };
+    ui.docFile = null; ui.docCheck = false;
+    ui.tab = 'c-doc'; render(); window.scrollTo(0, 0);
+  }
+
+  function readDocForm() {
+    const e = ui.docEdit, v = id => (document.getElementById(id) || {}).value;
+    if (!e || !document.getElementById('d-title')) return e;
+    e.title = v('d-title').trim(); e.audience = v('d-aud'); e.body = v('d-body');
+    if (e.kind === 'program') { e.program_kind = document.getElementById('d-csv').checked ? 'csv' : 'text'; e.start_date = v('d-start') || null; }
+    return e;
+  }
+
+  function renderCoachDoc() {
+    const e = ui.docEdit; if (!e) { ui.tab = 'c-docs'; return renderCoachDocs(); }
+    const prog = e.kind === 'program';
+    let check = '';
+    if (prog && ui.docCheck && e.body.trim()) {
+      const r = RC.parseProgram(e.body, e.program_kind);
+      const items = r.sessions.reduce((a, s) => a.concat(s.items), []);
+      const unknown = [...new Set(items.filter(i => !i.exoId).map(i => i.name))];
+      check = r.sessions.length ? `<div class="card info"><p><b>${r.sessions.length} séance(s)</b> sur ${r.weeks} semaine(s) · ${items.filter(i => i.exoId).length}/${items.length} exercices reconnus</p>
+        <ul class="tips">${r.sessions.map(s => `<li>${s.week ? 'S' + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : 'Jour libre (placé par l’app)'} – ${h(s.title)} : ${s.items.map(i => h(i.exoId ? EXO[i.exoId].name : i.name)).join(', ')}</li>`).join('')}</ul>
+        ${unknown.length ? `<p class="small">⚠️ Non reconnus : ${h(unknown.join(', '))}. Les joueurs les verront, mais l’app ne pourra pas vérifier leur compatibilité avec les blessures. Utilise un nom de la liste ci-dessous si possible.</p>` : ''}</div>`
+        : '<div class="card warn small">Aucune séance trouvée. Vérifie le format (voir l’aide).</div>';
+    }
+    return `<header class="top"><button class="link" data-action="tab" data-tab="c-docs">← Documents</button><h1>${e.id ? 'Modifier' : 'Nouveau'} ${prog ? 'programme' : 'document'}</h1></header>
+      <div class="card">
+        <label>Titre<input id="d-title" value="${h(e.title)}" placeholder="${prog ? 'ex. Bloc force – janvier' : 'ex. Routine d’échauffement'}"></label>
+        <label>Pour<select id="d-aud">${opt('all', 'Toute l’équipe', e.audience)}${opt('avants', 'Avants', e.audience)}${opt('trois-quarts', 'Trois-quarts', e.audience)}</select></label>
+        ${prog ? `<label>Séances<textarea id="d-body" rows="12" placeholder="${h(PG_EXAMPLE)}">${h(e.body)}</textarea></label>
+          <details class="hint"><summary>Format attendu</summary><p>Une ligne <b># Jour – titre</b> par séance (ou <b># Séance A</b> : l’app choisit le jour de chaque joueur, loin des matchs), puis une ligne par exercice : <b>Nom : séries x répétitions @ charge</b>. Charges en <b>%</b> : converties avec les maxima de chaque joueur. <b>## Semaine 2</b> pour un programme sur plusieurs semaines (il tourne en boucle).</p>
+            <p>Tableau (Excel → CSV) : colonnes <b>semaine ; jour ; séance ; exercice ; séries ; répétitions ; charge ; notes</b>.</p></details>
+          <label>Ou charger un fichier texte / tableau (.txt, .csv)<input type="file" id="d-txt" accept=".csv,.txt,text/plain,text/csv"></label>
+          <label class="inline"><input type="checkbox" id="d-csv" ${chk(e.program_kind === 'csv')}> Le contenu est un tableau (CSV)</label>
+          <label>Début du programme (semaine 1)<input type="date" id="d-start" value="${h(e.start_date || '')}"></label>
+          <button class="btn secondary" data-action="c-doc-check">Vérifier le programme</button>`
+        : `<label>Texte (consignes, explications – facultatif)<textarea id="d-body" rows="8">${h(e.body)}</textarea></label>`}
+        ${check}
+        <label>${prog ? 'PDF ou photo du programme (facultatif)' : 'Fichier (PDF ou photo)'}<input type="file" id="d-file" accept="application/pdf,image/*"></label>
+        ${ui.docFile ? `<p class="small">📎 ${h(ui.docFile.name)} (${Math.round(ui.docFile.size / 1024)} Ko) – envoyé à l’enregistrement</p>` : e.file_name ? `<p class="small">📎 ${h(e.file_name)} <button class="link small" data-action="c-doc-unfile">Retirer</button></p>` : ''}
+        <p class="hint">10 Mo maximum. Les joueurs ouvrent le fichier depuis l’app ; seul un programme écrit en texte est intégré à leurs séances.</p>
+        <button class="btn big" data-action="c-doc-save">${e.id ? 'Enregistrer' : 'Partager avec l’équipe'}</button>
+        ${e.id ? '<button class="btn danger" data-action="c-doc-del">Supprimer</button>' : ''}</div>
+      ${prog ? `<details class="card"><summary>Exercices reconnus (${RC.EXOS.length})</summary><p class="small muted">${RC.EXOS.map(x => h(x.name)).join(' · ')}</p></details>` : ''}`;
+  }
+
+  async function saveDoc() {
+    const e = readDocForm(); const t = curTeam();
+    if (!e.title) return toast('Donne un titre.');
+    if (e.kind === 'program') {
+      if (!e.body.trim()) return toast('Écris ou charge les séances du programme.');
+      if (!RC.parseProgram(e.body, e.program_kind).sessions.length) { ui.docCheck = true; render(); return toast('Aucune séance trouvée : vérifie le format.'); }
+    } else if (!e.body.trim() && !ui.docFile && !e.file_path) return toast('Ajoute un texte ou un fichier.');
+    const btn = app.querySelector('[data-action="c-doc-save"]'); if (btn) { btn.disabled = true; btn.textContent = 'Envoi…'; }
+    try {
+      const oldPath = e.file_path && (ui.docFile || e.removeFile) ? e.file_path : null;
+      if (ui.docFile) {
+        if (ui.docFile.size > 10 * 1024 * 1024) throw Object.assign(new Error('payload too large'), {});
+        e.file_path = await CL.team.uploadFile(t.id, ui.docFile); e.file_name = ui.docFile.name; e.file_type = ui.docFile.type;
+      } else if (e.removeFile) { e.file_path = null; e.file_name = null; e.file_type = null; }
+      const row = { id: e.id, team_id: t.id, title: e.title, kind: e.kind, audience: e.audience, body: e.body, program_kind: e.program_kind || 'text', start_date: e.kind === 'program' ? e.start_date || null : null, file_path: e.file_path, file_name: e.file_name, file_type: e.file_type };
+      await CL.team.saveDoc(row);
+      if (oldPath) CL.team.removeFiles([oldPath]).catch(() => {});
+      ui.docEdit = null; ui.docFile = null; ui.tab = 'c-docs';
+      coach.docs = await CL.team.docs(t.id);
+      toast(e.id ? 'Document mis à jour ✓' : 'Partagé avec l’équipe ✓');
+    } catch (err) { toast(CL.message(err)); }
+    render();
+  }
+
+  async function deleteDoc() {
+    const e = ui.docEdit; if (!e || !e.id) return;
+    if (!confirm('Supprimer « ' + e.title + ' » ? Les joueurs qui suivent ce programme le gardent, mais il ne sera plus mis à jour.')) return;
+    try {
+      await CL.team.deleteDoc(e.id);
+      if (e.file_path) CL.team.removeFiles([e.file_path]).catch(() => {});
+      coach.docs = coach.docs.filter(d => d.id !== e.id);
+      ui.docEdit = null; ui.tab = 'c-docs'; toast('Document supprimé'); render();
+    } catch (err) { toast(CL.message(err)); }
+  }
+
+  function renderCoachProfile() {
+    const c = state.coach || {};
+    return `<header class="top"><h1>Profil</h1></header>
+      ${installCard(true)}
+      <div class="card"><h2>Préparateur physique</h2>
+        <label>Ton prénom et nom <span class="small muted">(vu par les joueurs)</span><input id="cp-name" value="${h(c.name || '')}"></label>
+        <button class="btn secondary" data-action="c-save-name">Enregistrer</button></div>
+      <div class="card"><h2>Mes équipes</h2><ul class="list">${coach.teams.map(t => `<li class="col"><div class="row between"><span><b>${h(t.name)}</b>${t.club ? ' · ' + h(t.club) : ''}<br><span class="small muted">Code : <b>${h(t.code)}</b></span></span></div>
+          <div class="row"><button class="btn small secondary" data-action="c-rename" data-id="${t.id}">Renommer</button><button class="btn small secondary" data-action="c-new-code" data-id="${t.id}">Nouveau code</button><button class="btn small danger" data-action="c-del-team" data-id="${t.id}">Supprimer</button></div></li>`).join('') || '<li class="muted">Aucune équipe.</li>'}</ul>
+        <details><summary>+ Créer une autre équipe</summary><label>Équipe<input id="c-team" placeholder="ex. U18"></label><label>Club<input id="c-club" value="${h(c.club || '')}"></label><button class="btn secondary" data-action="c-create-more">Créer</button></details>
+        <p class="hint">« Nouveau code » : l’ancien code ne marche plus (utile s’il a circulé en dehors de l’équipe). Les joueurs déjà inscrits restent.</p></div>
+      ${roleSwitchCard()}
+      ${accountCard()}
+      <div class="card small"><p class="hint">Tu vois seulement les données que chaque joueur a choisi de partager. Les conseils médicaux restent l’affaire du médecin et du kiné.</p>
+        <a href="privacy.html#equipe" target="_blank" rel="noopener">Confidentialité : ce que voit le préparateur</a></div>`;
+  }
+
+  async function deleteTeam(id) {
+    const t = coach.teams.find(x => x.id === id); if (!t) return;
+    if (prompt('Supprimer l’équipe « ' + t.name + ' » efface ses documents, la liste des joueurs et les conseils envoyés. Les joueurs gardent leurs données.\n\nPour confirmer, écris SUPPRIMER :') !== 'SUPPRIMER') return;
+    try {
+      const docs = await CL.team.docs(id);
+      const paths = docs.map(d => d.file_path).filter(Boolean);
+      if (paths.length) await CL.team.removeFiles(paths).catch(() => {});
+      await CL.team.deleteTeam(id);
+      if (state.coach.teamId === id) state.coach.teamId = null;
+      save(); coach.loaded = false; await loadCoach(); toast('Équipe supprimée');
+    } catch (e) { toast(CL.message(e)); }
+  }
+
+  // Avant de supprimer un compte de préparateur : effacer les fichiers de ses équipes.
+  async function removeCoachFiles() {
+    try {
+      const teams = await CL.team.myTeams();
+      for (const t of teams) {
+        const paths = (await CL.team.docs(t.id)).map(d => d.file_path).filter(Boolean);
+        if (paths.length) await CL.team.removeFiles(paths);
+      }
+    } catch (e) { /* au mieux */ }
+  }
+
+  async function coachAction(a, b) {
+    const t = curTeam();
+    switch (a) {
+      case 'c-create': await createTeam(false); break;
+      case 'c-create-more': await createTeam(true); break;
+      case 'c-reload': coach.loaded = false; await loadCoach(); break;
+      case 'c-team-pick': state.coach.teamId = b.dataset.id; save(); coach.loaded = false; await loadCoach(); break;
+      case 'c-share-code': if (t) shareCode(t); break;
+      case 'c-player': openCoachPlayer(b.dataset.id); break;
+      case 'c-send-note': await sendNote(); break;
+      case 'c-del-note': {
+        if (!confirm('Supprimer ce conseil ? Le joueur ne le verra plus.')) break;
+        try { await CL.team.deleteNote(b.dataset.id); coach.notes[ui.cPlayer] = (coach.notes[ui.cPlayer] || []).filter(n => n.id !== b.dataset.id); render(); }
+        catch (e) { toast(CL.message(e)); }
+        break;
+      }
+      case 'c-remove': {
+        const m = coach.members.find(x => x.user_id === b.dataset.id);
+        if (!m || !confirm('Retirer ' + (m.display_name || 'ce joueur') + ' de l’équipe ? Il ne verra plus les documents et tu ne verras plus son suivi.')) break;
+        try { await CL.team.removeMember(t.id, m.user_id); coach.members = coach.members.filter(x => x.user_id !== m.user_id); delete coach.progress[m.user_id]; ui.tab = 'c-team'; render(); }
+        catch (e) { toast(CL.message(e)); }
+        break;
+      }
+      case 'c-doc-new': startDocEdit(null, b.dataset.kind); break;
+      case 'c-doc-edit': startDocEdit(b.dataset.id); break;
+      case 'c-doc-check': readDocForm(); ui.docCheck = true; render(); break;
+      case 'c-doc-unfile': readDocForm(); ui.docEdit.removeFile = true; ui.docEdit.file_name = null; render(); break;
+      case 'c-doc-save': await saveDoc(); break;
+      case 'c-doc-del': await deleteDoc(); break;
+      case 'c-save-name': {
+        const n = (document.getElementById('cp-name').value || '').trim(); if (!n) return toast('Indique ton nom.');
+        state.coach.name = n; save();
+        try { await Promise.all(coach.teams.map(x => CL.team.renameTeam(x.id, { coach_name: n }))); toast('Enregistré ✓'); } catch (e) { toast(CL.message(e)); }
+        break;
+      }
+      case 'c-rename': {
+        const x = coach.teams.find(y => y.id === b.dataset.id); const n = prompt('Nom de l’équipe :', x.name);
+        if (!n || !n.trim()) break;
+        try { await CL.team.renameTeam(x.id, { name: n.trim() }); x.name = n.trim(); render(); } catch (e) { toast(CL.message(e)); }
+        break;
+      }
+      case 'c-new-code': {
+        if (!confirm('Créer un nouveau code ? L’ancien ne fonctionnera plus pour rejoindre l’équipe.')) break;
+        try { const c = await CL.team.newCode(b.dataset.id); const x = coach.teams.find(y => y.id === b.dataset.id); x.code = c; render(); toast('Nouveau code : ' + c); } catch (e) { toast(CL.message(e)); }
+        break;
+      }
+      case 'c-del-team': await deleteTeam(b.dataset.id); break;
+    }
+  }
+
   /* ================= RENDU ================= */
   function render() {
     if (CL.enabled && (!CL.user || ui.auth === 'reset')) { app.innerHTML = renderAuth(); nav(false); return; }
+    if (ui.pickRole) { app.innerHTML = renderRolePick(); nav(false); return; }
+    if (role() === 'coach') {
+      if (!['c-team', 'c-player', 'c-docs', 'c-doc', 'c-profile'].includes(ui.tab)) ui.tab = 'c-team';
+      const r = { 'c-team': renderCoachTeam, 'c-player': renderCoachPlayer, 'c-docs': renderCoachDocs, 'c-doc': renderCoachDoc, 'c-profile': renderCoachProfile }[ui.tab];
+      app.innerHTML = r();
+      nav(coach.loaded && !!curTeam());
+      return;
+    }
     if (!state.onboarded || ui.editing) { app.innerHTML = renderOnboarding(); nav(false); return; }
+    if (ui.tab === 'team' && !state.team && !canCloud()) ui.tab = 'today';
     let html = '';
     if (ui.tab === 'today') html = renderToday();
+    else if (ui.tab === 'team') html = renderTeam();
     else if (ui.tab === 'week') html = renderWeek();
     else if (ui.tab === 'track') html = renderTrack();
     else if (ui.tab === 'profile') html = renderProfile();
@@ -1058,7 +1691,13 @@
   function nav(show) {
     const n = document.getElementById('nav');
     n.hidden = !show;
-    n.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab || (ui.tab === 'library' && b.dataset.tab === 'profile')));
+    if (!show) return;
+    const tabs = role() === 'coach'
+      ? [['c-team', '👥', 'Équipe'], ['c-docs', '📚', 'Documents'], ['c-profile', '👤', 'Profil']]
+      : [['today', '🏠', 'Aujourd\'hui'], ['week', '📅', 'Semaine'], ['track', '📈', 'Suivi']].concat(state.team ? [['team', '👥', 'Équipe']] : [], [['profile', '👤', 'Profil']]);
+    const parent = { 'c-player': 'c-team', 'c-doc': 'c-docs', library: 'profile' }[ui.tab] || ui.tab;
+    const unread = role() !== 'coach' && myNotes().some(x => !x.read_at);
+    n.innerHTML = tabs.map(([t, i, l]) => `<button data-tab="${t}" class="${t === parent ? 'on' : ''}"><span>${i}</span>${l}${t === 'team' && unread ? '<i class="ndot"></i>' : ''}</button>`).join('');
   }
 
   /* ================= ÉVÉNEMENTS ================= */
@@ -1086,6 +1725,19 @@
   });
   document.addEventListener('change', ev => {
     if (ev.target.id === 'share-toggle') { setShareChoice(ev.target.checked); return; }
+    if (ev.target.id === 'team-share') { setTeamShare(ev.target.checked); return; }
+    if (ev.target.id === 'd-txt') {
+      const f = ev.target.files[0]; if (!f) return;
+      readDocForm();
+      f.text().then(txt => { ui.docEdit.body = txt; ui.docEdit.program_kind = /\.csv$/i.test(f.name) || /;|\t/.test(txt.split('\n')[0]) ? 'csv' : 'text'; ui.docCheck = true; render(); });
+      return;
+    }
+    if (ev.target.id === 'd-file') {
+      const f = ev.target.files[0]; if (!f) return;
+      if (f.size > 10 * 1024 * 1024) { ev.target.value = ''; return toast('Fichier trop lourd (10 Mo maximum).'); }
+      readDocForm(); ui.docFile = f; ui.docEdit.removeFile = false; render();
+      return;
+    }
     const pr = P().program;
     if (ev.target.id === 'pg-file') {
       const f = ev.target.files[0]; if (!f) return;
@@ -1112,8 +1764,26 @@
     const b = ev.target.closest('[data-action],[data-tab]'); if (!b) return;
     const a = b.dataset.action || 'tab';
     const p = P();
+    if (a.startsWith('c-')) { coachAction(a, b); return; }
     switch (a) {
-      case 'tab': ui.tab = b.dataset.tab; ui.editCi = false; render(); window.scrollTo(0, 0); break;
+      case 'tab': ui.tab = b.dataset.tab; ui.editCi = false; render(); window.scrollTo(0, 0); if (ui.tab === 'team') refreshTeam(); break;
+      case 'pick-role': ui.pickRole = true; render(); window.scrollTo(0, 0); break;
+      case 'role-back': ui.pickRole = false; render(); break;
+      case 'set-role': setRole(b.dataset.role); break;
+      case 'switch-role': {
+        const r = b.dataset.role;
+        if (!confirm(r === 'coach' ? 'Passer en mode préparateur physique ? Tes données de joueur sont gardées.' : 'Passer en mode joueur ? Tes équipes et documents restent en place.')) break;
+        setRole(r); if (r === 'player') refreshTeam(); break;
+      }
+      case 'team-join': joinTeam(); break;
+      case 'team-leave': leaveTeam(); break;
+      case 'team-refresh': lastTeamPull = 0; refreshTeam().then(() => toast('À jour ✓')); break;
+      case 'notes-read': markNotesRead(); break;
+      case 'doc-follow': { const d = teamCache.docs.find(x => x.id === b.dataset.id); if (d) followProgram(d); break; }
+      case 'doc-unfollow': unfollowProgram(); break;
+      case 'doc-dismiss': state.dismissedDocs = (state.dismissedDocs || []).concat(b.dataset.id).slice(-50); save(); render(); break;
+      case 'doc-toggle': ui.open['doc' + b.dataset.id] = !ui.open['doc' + b.dataset.id]; render(); break;
+      case 'doc-file': openTeamFile(b.dataset.path, b.dataset.name); break;
       case 'next': { const err = validateStep(STEPS[ui.step].id); if (err) return toast(err); ui.step++; render(); window.scrollTo(0, 0); break; }
       case 'prev': ui.step--; render(); break;
       case 'finish': state.onboarded = true; state.createdAt = D.today(); save(); ui.tab = 'today'; render(); break;
@@ -1183,13 +1853,14 @@
         p.program.kind = document.getElementById('pg-csv').checked ? 'csv' : 'text';
         const r = RC.parseProgram(p.program.text, p.program.kind);
         if (!r.sessions.length) return toast('Aucune séance trouvée. Vérifiez le format.');
-        Object.assign(p.program, { sessions: r.sessions, weeks: r.weeks, active: true, startDate: document.getElementById('pg-start').value || D.today() });
+        Object.assign(p.program, { sessions: r.sessions, weeks: r.weeks, active: true, startDate: document.getElementById('pg-start').value || D.today(), source: null });
+        delete p.programBackup;
         save(); render(); toast(r.sessions.length + ' séance(s) importée(s)'); break;
       }
       case 'pg-toggle': p.program.active = !p.program.active; save(); render(); break;
       case 'pg-view': RC.files.get(b.dataset.id).then(f => { if (f) window.open(URL.createObjectURL(f.blob), '_blank'); }); break;
       case 'pg-del-att': RC.files.del(b.dataset.id); p.program.attachments = p.program.attachments.filter(a => a.id !== b.dataset.id); save(); render(); break;
-      case 'reset': if (confirm('Effacer toutes les données ? Cette action est définitive.')) { localStorage.removeItem(STORAGE_NAME); state = load(); ui.step = 0; render(); } break;
+      case 'reset': if (confirm('Effacer toutes les données ? Cette action est définitive.')) { localStorage.removeItem(STORAGE_NAME); state = load(); clearTeamData(); ui.step = 0; ui.tab = 'today'; render(); } break;
     }
   });
 
