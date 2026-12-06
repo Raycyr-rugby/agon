@@ -296,7 +296,7 @@
   function renderIntro() {
     return `<section class="intro">
       <div class="intro-bg"></div>
-      <a class="credit" href="https://unsplash.com/photos/cVQguyAGhdE" target="_blank" rel="noopener">Photo : Jeshan Simpson / Unsplash</a>
+      <a class="credit" href="https://unsplash.com/photos/b8qifc7x9AY" target="_blank" rel="noopener">Photo : sporlab / Unsplash</a>
       <div class="intro-content">
         <h1 class="logo">${APP_NAME}</h1>
         <p class="tagline">Ton préparateur physique de poche.</p>

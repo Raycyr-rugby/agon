@@ -169,9 +169,9 @@ ol.steps { padding-left: 20px; margin: 8px 0 0; } ol.steps li { margin: 6px 0; }
 /* ===== Page d'accueil plein écran ===== */
 .intro { position: fixed; inset: 0; overflow: hidden; z-index: 30; background: #160822; }
 .intro-bg, .intro-bg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.intro-bg { bottom: auto; height: 62%; background: url("../img/intro.jpg") 47% 70% / cover no-repeat; }
-.intro-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(22, 8, 34, .35), rgba(22, 8, 34, 0) 25%, rgba(22, 8, 34, 0) 70%, #160822); }
-.intro .credit { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 10px; font-size: .7rem; color: rgba(255, 255, 255, .7); text-decoration: none; z-index: 1; }
+.intro-bg { bottom: auto; height: min(80vw, 62%); background: #fff url("../img/intro.jpg") 46% 100% / 120% auto no-repeat; }
+.intro-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(22, 8, 34, 0) 75%, #160822); }
+.intro .credit { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 10px; font-size: .7rem; color: rgba(40, 20, 60, .65); text-decoration: none; z-index: 1; }
 .intro-content { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 22px calc(24px + env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, rgba(22, 8, 34, 0) 0%, rgba(22, 8, 34, .9) 22%, #160822 45%); text-align: center; max-width: 640px; margin: 0 auto; }
 .intro .logo { font-size: 3rem; margin: 0; line-height: 1; }
