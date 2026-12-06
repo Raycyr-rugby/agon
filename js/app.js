@@ -289,7 +289,8 @@
 
   function renderIntro() {
     return `<section class="intro">
-      <div class="intro-bg">${RC.art.introScene()}</div>
+      <div class="intro-bg"></div>
+      <a class="credit" href="https://unsplash.com/photos/cVQguyAGhdE" target="_blank" rel="noopener">Photo : Jeshan Simpson / Unsplash</a>
       <div class="intro-content">
         <h1 class="logo">${APP_NAME}</h1>
         <p class="tagline">Ton préparateur physique de poche.</p>
