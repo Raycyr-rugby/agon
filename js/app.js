@@ -390,7 +390,10 @@
       case 'program': return programEditor();
       case 'summary': {
         const s = summaryLines();
-        return `<ul class="summary">${s.map(x => `<li>${x}</li>`).join('')}</ul>
+        return `<h3 class="facts-title">Identité & mensurations</h3>${identityFacts()}
+          <h3 class="facts-title">Rugby</h3>${sportFacts()}
+          <h3 class="facts-title">Semaine type</h3>${weekFacts()}
+          <ul class="summary">${s.slice(4).map(x => `<li>${x}</li>`).join('')}</ul>
           <p class="hint">Vous pourrez tout modifier plus tard dans l'onglet Profil.</p>`;
       }
     }
@@ -493,6 +496,57 @@
       `${p.matches.length} match(s) / tournoi(s) au calendrier`,
       `Blessures actives : ${RC.activeInjuries(p).map(i => h(RC.injLabel(i))).join(' ; ') || 'aucune'}`,
     ];
+  }
+
+  /* Fiches lisibles : une information par ligne (libellé à gauche, valeur en gras et en couleur à droite).
+   * rows = [[icône, libellé, valeur HTML, couleur (red | sky | green | gold | ''), précision facultative]] */
+  function facts(rows) {
+    return `<dl class="facts">${rows.map(([icon, label, value, color, note]) => `<div class="fact${String(value).includes('daychip') ? ' stack' : ''}">
+      <dt><span class="fi" aria-hidden="true">${icon}</span>${h(label)}</dt>
+      <dd class="${color || ''}">${value}${note ? `<small>${h(note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+  }
+  const dash = v => (v === '' || v == null ? '—' : h(v));
+  const dayChips = list => list.length ? list.map(x => `<span class="daychip">${h(x)}</span>`).join('') : '<span class="muted">aucun</span>';
+  function identityFacts() {
+    const p = P();
+    const bmi = p.height && p.weight ? (p.weight / Math.pow(p.height / 100, 2)).toFixed(1).replace('.', ',') : '';
+    return facts([
+      ['👤', 'Prénom', dash(p.name || 'Joueur'), ''],
+      ['⚧', 'Sexe', p.sex === 'femme' ? 'Femme' : p.sex === 'homme' ? 'Homme' : '—', ''],
+      ['🎂', 'Âge', p.age ? h(p.age) + ' ans' : '—', ''],
+      ['📏', 'Taille', p.height ? h(p.height) + ' cm' : '—', 'sky'],
+      ['⚖️', 'Poids', p.weight ? h(p.weight) + ' kg' : '—', 'sky'],
+      ['📊', 'IMC', bmi || '—', 'sky'],
+    ]);
+  }
+  function sportFacts() {
+    const p = P();
+    const lvl = ((RC.LEVELS.find(l => l.id === p.level) || {}).label || '—').split(' – ');
+    const pos = p.positions.filter(Boolean).map(x => RC.POSITION[x].label);
+    return facts([
+      ['🏉', 'Sport', 'Rugby ' + p.formats.map(f => f === '7' ? 'à 7' : 'à XV').join(' + '), 'red'],
+      ['🏆', 'Niveau', h(lvl[0]), 'red', lvl.slice(1).join(' – ')],
+      ['🎯', 'Poste', h(pos[0] || '—'), 'red', pos[1] ? 'Aussi : ' + pos[1] : ''],
+    ]);
+  }
+  function weekFacts() {
+    const p = P();
+    const team = p.week.map((d, i) => d.team ? RC.DAYS_SHORT[i] : null).filter(Boolean);
+    const solo = p.week.map((d, i) => d.solo !== 'none' ? RC.DAYS_SHORT[i] + (d.solo === 'salle' ? ' · salle' : ' · maison') : null).filter(Boolean);
+    return facts([
+      ['👥', 'Entraînements d’équipe', dayChips(team), 'gold'],
+      ['🏋️', 'Séances seul possibles', dayChips(solo), 'green'],
+      ['🔢', 'Maximum par semaine', h(p.maxSessions) + ' séances', ''],
+    ]);
+  }
+  function maxesFacts() {
+    const m = P().maxes;
+    return facts([
+      ['🦵', 'Squat', m.squat ? h(m.squat) + ' kg' : '—', 'sky'],
+      ['💪', 'Développé couché', m.bench ? h(m.bench) + ' kg' : '—', 'sky'],
+      ['🏋️', 'Soulevé de terre', m.deadlift ? h(m.deadlift) + ' kg' : '—', 'sky'],
+      ['🧗', 'Tractions', m.pullups ? h(m.pullups) + ' rép.' : '—', 'sky'],
+    ]);
   }
 
   function validateStep(id) {
@@ -633,7 +687,7 @@
       swap = `<button class="btn secondary" data-action="open-session" data-date="${today}" data-type="RECUP">Faire une séance de récupération à la place</button>`;
     }
 
-    return `<header class="banner"><div class="banner-bg">${RC.art.bannerScene()}</div><div class="banner-txt"><p class="small">${h(D.nice(today))}</p><h1>Salut ${h(P().name)} 👋</h1></div></header>
+    return `<header class="banner">${bannerPhoto()}<div class="banner-txt"><p class="small">${h(D.nice(today))}</p><h1>Salut ${h(P().name)} 👋</h1></div></header>
       ${installCard()}
       ${flashCard()}
       ${teamTodayCards()}
@@ -1020,6 +1074,13 @@
       <div class="card"><h2>Dernières séances</h2><ul class="list">${recent.map(l => `<li><span>${h(sessLabel(l.type))} ${feelIcon(l.feel)}<br><span class="small muted">${h(D.nice(l.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${l.rpe ? ' · effort ' + l.rpe + '/10' : ''}${l.minutes ? ' · ' + l.minutes + ' min' : ''}${painTxt(l)}</span>${l.note ? `<br><span class="small">« ${h(l.note)} »</span>` : ''}</span><button class="btn small secondary" data-action="${isTeamLog(l.type) ? 'open-debrief' : 'open-session'}" data-date="${l.date}" data-type="${l.type}">Voir</button></li>`).join('') || '<li class="muted">Aucune séance enregistrée.</li>'}</ul></div>`;
   }
 
+  // Bandeau : photo du sport du joueur (js/photos.js). Sans réseau ni cache : simple dégradé aux couleurs du club.
+  function bannerPhoto() {
+    const ph = RC.sportPhoto(P().sport);
+    return `<div class="banner-bg"><img src="${h(ph.src)}" alt="${h(ph.alt)}" onerror="this.closest('.banner').querySelector('.credit').remove(); this.remove()"></div>
+      <a class="credit" href="${h(ph.page)}" target="_blank" rel="noopener">Photo : ${h(ph.author)} / Unsplash</a>`;
+  }
+
   /* ================= PROFIL ================= */
   function renderProfile() {
     const p = P();
@@ -1028,15 +1089,16 @@
     const n = RC.nutritionAdvice(p, 'entrainement');
     return `<header class="top"><h1>Profil</h1></header>
       ${installCard(true)}
-      ${sec('Identité & mensurations', 1, `<p>${summaryLines().slice(0, 3).join('<br>')}</p>`)}
-      ${sec('Semaine type', 7, `<p>${summaryLines()[3]}</p>`)}
+      ${sec('Identité & mensurations', 1, identityFacts())}
+      ${sec('Rugby', 3, sportFacts())}
+      ${sec('Semaine type', 7, weekFacts())}
       ${sec('Calendrier', 8, `<ul class="list">${p.matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map(m => `<li class="${m.date < D.today() ? 'muted' : ''}"><span>${h(D.nice(m.date, { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${h(matchLabel(m))}</span></li>`).join('') || '<li class="muted">Aucun match</li>'}</ul>`)}
       ${teamCard()}
       ${sec('Programme importé', 'program', programSummary())}
       ${sec('Blessures', 'injuries', `<ul class="list">${p.injuries.map(i => `<li><span>${h(RC.injLabel(i))}<br><span class="small muted">${h(RC.STAGE[i.stage].label)} · douleur ${h(i.pain)}/10${i.active === false ? ' · guérie' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul>`)}
       ${sec('Sommeil', 'recovery', `<ul class="tips">${sl.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
       ${sec('Alimentation', 'recovery', `<p>Score : <b>${n.score}/${RC.NUTRI_Q.length}</b></p><ul class="tips"><li>${h(n.protein)}</li>${n.tips.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
-      ${sec('Expérience & charges', 5, `<p>Squat ${h(p.maxes.squat || '—')} kg · Développé couché ${h(p.maxes.bench || '—')} kg · Soulevé de terre ${h(p.maxes.deadlift || '—')} kg · Tractions ${h(p.maxes.pullups || '—')}</p>`)}
+      ${sec('Expérience & charges', 5, maxesFacts())}
       <div class="card"><h2>Bibliothèque d'exercices</h2><button class="btn secondary" data-action="library">Ouvrir la bibliothèque (${RC.EXOS.length} exercices)</button></div>
       ${roleSwitchCard()}
       ${accountCard()}
