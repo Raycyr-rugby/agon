@@ -1271,7 +1271,7 @@
     const t = FD.totals(items);
     return `<ul class="fitems">${items.map(i => i.unknown
       ? `<li class="unk"><span>❓ ${h(i.raw)}</span><span class="small">non reconnu</span></li>`
-      : `<li><span>${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small">${i.kcal} kcal · ${Math.round(i.p)} g prot.</span></li>`).join('')}</ul>
+      : `<li><span>${i.product ? '🏷️ ' : ''}${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small">${i.kcal} kcal · ${Math.round(i.p)} g prot.</span></li>`).join('')}</ul>
       <p class="small meal-tot">Repas : <b>${t.kcal} kcal</b> · ${t.p} g protéines · ${t.c} g glucides · ${t.f} g lipides</p>
       ${items.some(i => i.unknown) ? '<p class="hint">Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.</p>' : ''}`;
   }
@@ -1302,9 +1302,10 @@
     return `<header class="top row between"><button class="icon" data-action="food-day" data-d="-1">◀</button>
         <div class="center"><h1>Mes repas</h1><p class="muted small">${h(D.nice(date))}</p></div>
         <button class="icon" data-action="food-day" data-d="1" ${isToday ? 'disabled' : ''}>▶</button></header>
-      <div class="card info small">Facultatif. Écris ce que tu as mangé, avec des quantités approximatives (« 2 œufs », « 150 g de riz », « 1 bol de muesli », « 1 cs d’huile »). Sans quantité, l’app compte une portion moyenne. Les valeurs sont des estimations.</div>
+      <div class="card info small">Facultatif. Écris ce que tu as mangé, avec des quantités approximatives (« 2 œufs », « 150 g de riz », « 1 bol de muesli », « 1 cs d’huile »). Sans quantité, l’app compte une portion moyenne. Les valeurs sont des estimations.<br>Pour un produit emballé, appuie sur <b>📷 Scanner</b> : l’app lit le code-barres et récupère les valeurs exactes de l’étiquette.</div>
       ${FD.MEALS.map(([k, label, ex]) => `<div class="card meal"><h2>${label}</h2>
         <textarea data-meal="${k}" rows="2" placeholder="Ex. : ${h(ex)}">${h(m[k] || '')}</textarea>
+        <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 Scanner</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 Chercher</button></div>
         <div id="meal-res-${k}">${mealResult(FD.parseMeal(m[k]))}</div></div>`).join('')}
       <div class="card"><h2>Total de la journée</h2><div id="food-total">${foodTotalHtml(date)}</div></div>
       <details class="card"><summary>Aliments reconnus (${FD.FOODS.length})</summary><p class="small muted">${FD.FOODS.map(f => h(f.name)).join(' · ')}</p>
@@ -1324,6 +1325,199 @@
     document.getElementById('food-total').innerHTML = foodTotalHtml(date);
     clearTimeout(foodSaveTimer); foodSaveTimer = setTimeout(save, 400);
   }
+
+
+  /* ================= PRODUITS SCANNÉS (Open Food Facts) ================= */
+  // Fenêtre par-dessus « Mes repas » : scanner, chercher par nom, choisir la quantité.
+  // Elle vit hors de #app pour que la caméra ne soit pas coupée par un nouvel affichage.
+  const PR = RC.products;
+  const sheet = document.createElement('div');
+  sheet.id = 'psheet'; sheet.hidden = true; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
+  document.body.appendChild(sheet);
+  let ps = null, stopCam = null;
+  const refreshProducts = () => FD.setProducts(Object.values(state.products || {}));
+  const mealLabel = k => (FD.MEALS.find(m => m[0] === k) || [k, 'repas'])[1];
+  const fmtN = n => String(Math.round(n * 100) / 100).replace('.', ',');
+  const myProducts = () => Object.values(state.products || {}).sort((a, b) => (b.uses || 0) - (a.uses || 0) || String(b.last).localeCompare(String(a.last)));
+
+  function openProducts(meal, view) {
+    ps = { meal, view, q: '', results: null, msg: '' };
+    sheet.hidden = false; document.body.classList.add('noscroll');
+    drawSheet();
+  }
+  function closeProducts(focusMeal) {
+    camOff(); const meal = ps && ps.meal; ps = null;
+    sheet.hidden = true; sheet.innerHTML = ''; document.body.classList.remove('noscroll');
+    if (focusMeal && meal) { const t = document.querySelector(`textarea[data-meal="${meal}"]`); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
+  }
+  function camOff() { if (stopCam) { stopCam(); stopCam = null; } }
+  function go(view, extra) { camOff(); Object.assign(ps, { view, msg: '' }, extra || {}); drawSheet(); }
+
+  const prodRow = (x, mine) => `<li class="prow"><button class="rowbtn" data-ps="pick" data-code="${h(x.code)}" data-src="${mine ? 'mine' : 'res'}">
+      ${x.img ? `<img src="${h(x.img)}" alt="" loading="lazy">` : '<span class="pimg">🏷️</span>'}
+      <span><b>${h(x.name)}</b>${x.brand ? ` <span class="muted">· ${h(x.brand)}</span>` : ''}<br><span class="small muted">${x.kcal} kcal · ${x.p} g prot. pour 100 ${x.unit}</span></span></button>
+      ${mine ? `<button class="icon" data-ps="forget" data-code="${h(x.code)}" aria-label="Oublier ce produit">✕</button>` : ''}</li>`;
+
+  function qtyNow() {
+    const x = ps.product, n = Number(String(ps.qty).replace(',', '.')) || 0;
+    const grams = ps.mode === 'portion' ? n * x.serving : n;
+    return { n, grams, kcal: Math.round(x.kcal * grams / 100), p: Math.round(x.p * grams / 10) / 10 };
+  }
+
+  function drawSheet() {
+    if (!ps) return;
+    const title = { scan: '📷 Scanner un produit', find: '🔍 Chercher un produit', qty: 'Quantité', missing: 'Produit introuvable', loading: 'Recherche…' }[ps.view];
+    let body = '';
+    if (ps.view === 'scan') {
+      body = `<div class="scanbox"><video id="ps-video" playsinline muted></video><div class="scanframe"></div></div>
+        <p class="small center" id="ps-status">${h(ps.msg || 'Ouverture de la caméra…')}</p>
+        <form class="row" data-ps-form="code"><input id="ps-code" inputmode="numeric" pattern="[0-9]*" placeholder="ou tape les chiffres du code-barres" autocomplete="off"><button class="btn small">OK</button></form>
+        <button class="btn secondary" data-ps="view" data-v="find">🔍 Chercher par nom</button>`;
+    } else if (ps.view === 'loading') {
+      body = `<p class="center">${h(ps.msg || 'Recherche du produit…')}</p>`;
+    } else if (ps.view === 'missing') {
+      body = `<p>${h(ps.msg)}</p><p class="small muted">Tu peux l’écrire en texte libre dans ton repas, comme d’habitude (par exemple « 1 barre de céréales » ou « 1 yaourt aux fruits »).</p>
+        <button class="btn" data-ps="free">✏️ Écrire en texte libre</button>
+        <button class="btn secondary" data-ps="view" data-v="scan">📷 Scanner un autre produit</button>`;
+    } else if (ps.view === 'find') {
+      const q = FD.norm(ps.q), mine = myProducts().filter(x => !q || FD.norm(x.label).includes(q));
+      body = `<form class="row" data-ps-form="search"><input id="ps-q" type="search" placeholder="Ex. : farmer, skyr migros, rivella" value="${h(ps.q)}" autocomplete="off" enterkeyhint="search"><button class="btn small">Chercher</button></form>
+        ${mine.length ? `<h3>Mes produits</h3><ul class="plist">${mine.slice(0, 12).map(x => prodRow(x, true)).join('')}</ul>` : (Object.keys(state.products || {}).length ? '' : '<p class="hint">Les produits que tu ajoutes sont gardés ici pour la prochaine fois.</p>')}
+        ${ps.msg ? `<p class="small">${h(ps.msg)}</p>` : ''}
+        ${ps.results ? (ps.results.length ? `<h3>Open Food Facts</h3><ul class="plist">${ps.results.map(x => prodRow(x, false)).join('')}</ul>`
+          : '<p class="small">Aucun produit trouvé avec des valeurs nutritives. Essaie un autre mot (la marque, le nom en allemand) ou écris l’aliment en texte libre.</p>') : ''}
+        <button class="btn secondary" data-ps="view" data-v="scan">📷 Scanner plutôt</button>`;
+    } else if (ps.view === 'qty') {
+      const x = ps.product, q = qtyNow(), u = x.unit;
+      const steps = ps.mode === 'portion' ? [0.5, 1, 1.5, 2, 3] : [x.serving, 50, 100, 150, 200, x.pack].filter((v, i, a) => v && a.indexOf(v) === i).sort((a, b) => a - b);
+      body = `<div class="pcard">${x.img ? `<img src="${h(x.img)}" alt="">` : ''}<div><b>${h(x.name)}</b>${x.brand ? `<br><span class="muted">${h(x.brand)}</span>` : ''}
+          <p class="small">Pour 100 ${u} : ${x.kcal} kcal · ${x.p} g protéines · ${x.c} g glucides · ${x.f} g lipides</p></div></div>
+        ${x.serving ? `<div class="seg"><button class="${ps.mode === 'portion' ? 'on' : ''}" data-ps="mode" data-v="portion">Portions</button><button class="${ps.mode === 'grams' ? 'on' : ''}" data-ps="mode" data-v="grams">${u === 'ml' ? 'Millilitres' : 'Grammes'}</button></div>`
+          : `<p class="hint">Ce produit n’indique pas de portion : donne la quantité en ${u === 'ml' ? 'millilitres' : 'grammes'}.</p>`}
+        <div class="qtyrow"><button class="icon" data-ps="step" data-d="-1" aria-label="Moins">−</button>
+          <input id="ps-qty" inputmode="decimal" value="${h(ps.qty)}" aria-label="Quantité"><span>${ps.mode === 'portion' ? `portion${q.n > 1 ? 's' : ''} de ${x.serving} ${u}` : u}</span>
+          <button class="icon" data-ps="step" data-d="1" aria-label="Plus">+</button></div>
+        <div>${steps.map(v => `<button class="chip ${q.n === v ? 'on' : ''}" data-ps="set" data-v="${v}">${ps.mode === 'portion' ? fmtN(v) : (v === x.pack ? `paquet (${v} ${u})` : `${v} ${u}`)}</button>`).join('')}</div>
+        <p id="ps-sum" class="center"><b>${Math.round(q.grams)} ${u}</b> · ${q.kcal} kcal · ${fmtN(q.p)} g de protéines</p>
+        <button class="btn big" data-ps="add" ${q.grams > 0 ? '' : 'disabled'}>Ajouter au ${h(mealLabel(ps.meal).toLowerCase())}</button>
+        <button class="btn secondary" data-ps="view" data-v="${ps.from || 'scan'}">← Autre produit</button>`;
+    }
+    sheet.innerHTML = `<div class="psheet-box"><header class="row between"><h2>${title}</h2><button class="icon" data-ps="close" aria-label="Fermer">✕</button></header>
+      ${body}<p class="tiny muted">Données produits : <a href="https://ch.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base libre et collaborative. Vérifie les valeurs sur l’emballage en cas de doute.</p></div>`;
+    if (ps.view === 'scan') startCamera();
+    if (ps.view === 'find' && !ps.results && !ps.q) { const i = document.getElementById('ps-q'); if (i && !myProducts().length) i.focus(); }
+  }
+
+  async function startCamera() {
+    const video = document.getElementById('ps-video'), status = document.getElementById('ps-status');
+    const view = ps;
+    try {
+      const stop = await PR.startScan(video, code => { stopCam = null; findCode(code); });
+      if (ps !== view || ps.view !== 'scan') { stop(); return; }
+      stopCam = stop;
+      if (status) status.textContent = 'Vise le code-barres, il est lu automatiquement.';
+    } catch (e) {
+      if (!status || ps !== view) return;
+      status.textContent = e && e.name === 'NotAllowedError' ? 'La caméra est bloquée. Autorise-la dans les réglages du navigateur, ou tape les chiffres du code-barres.'
+        : e && e.name === 'NoCamera' ? 'Pas de caméra disponible ici. Tape les chiffres du code-barres, ou cherche par nom.'
+        : 'Impossible d’ouvrir le lecteur. Tape les chiffres du code-barres, ou cherche par nom.';
+    }
+  }
+
+  async function findCode(code) {
+    if (!ps) return;
+    if (navigator.vibrate) navigator.vibrate(60);
+    const known = (state.products || {})[code];
+    if (known) { pickProduct(known, 'scan'); return; }
+    go('loading', { msg: `Code ${code} : recherche du produit…` });
+    try {
+      const r = await PR.lookup(code);
+      if (!ps) return;
+      if (r.product) pickProduct(r.product, 'scan');
+      else go('missing', { msg: `Ce produit (code ${code}) n’est pas dans Open Food Facts, ou ses valeurs nutritives n’y sont pas encore.` });
+    } catch (e) {
+      if (ps) go('missing', { msg: 'Pas de connexion internet : impossible de chercher ce produit pour l’instant.' });
+    }
+  }
+
+  function pickProduct(x, from) {
+    const saved = (state.products || {})[x.code];
+    const mode = x.serving ? ((saved && saved.lastMode) || 'portion') : 'grams';
+    const qty = saved && saved.lastMode === mode && saved.lastQty ? saved.lastQty : (mode === 'portion' ? 1 : (x.serving || 100));
+    go('qty', { product: x, from, mode, qty });
+  }
+
+  function addProduct() {
+    const x = ps.product, q = qtyNow(); if (!(q.grams > 0)) return;
+    state.products = state.products || {};
+    const prev = state.products[x.code] || {};
+    const taken = l => Object.values(state.products).some(o => o.code !== x.code && FD.key(o.label) === FD.key(l));
+    const label = prev.label || PR.labelFor(x, taken);
+    state.products[x.code] = Object.assign({}, x, { label, uses: (prev.uses || 0) + 1, last: D.today(), lastMode: ps.mode, lastQty: q.n });
+    refreshProducts();
+    const line = ps.mode === 'portion' ? `${fmtN(q.n)} portion${q.n > 1 ? 's' : ''} ${label}` : `${Math.round(q.grams)} ${x.unit} ${label}`;
+    const date = ui.foodDate || D.today();
+    state.food = state.food || {};
+    const day = state.food[date] = state.food[date] || {};
+    const cur = (day[ps.meal] || '').replace(/[\s,]+$/, '');
+    day[ps.meal] = cur ? `${cur}, ${line}` : line;
+    save(); closeProducts(false); render();
+    toast(`${x.name} ajouté`);
+  }
+
+  sheet.addEventListener('click', ev => {
+    if (ev.target === sheet) { closeProducts(false); return; }
+    const b = ev.target.closest('[data-ps]'); if (!b || !ps) return;
+    const a = b.dataset.ps;
+    if (a === 'close') closeProducts(false);
+    else if (a === 'view') go(b.dataset.v);
+    else if (a === 'free') closeProducts(true);
+    else if (a === 'pick') {
+      const list = b.dataset.src === 'mine' ? Object.values(state.products || {}) : (ps.results || []);
+      const x = list.find(o => o.code === b.dataset.code); if (x) pickProduct((state.products || {})[x.code] || x, 'find');
+    } else if (a === 'forget') {
+      const x = (state.products || {})[b.dataset.code];
+      if (x && confirm(`Oublier « ${x.label} » ? Les repas où il est noté ne le reconnaîtront plus.`)) { delete state.products[x.code]; refreshProducts(); save(); drawSheet(); }
+    } else if (a === 'mode') {
+      if (ps.mode === b.dataset.v) return;
+      const g = qtyNow().grams;
+      ps.mode = b.dataset.v; ps.qty = ps.mode === 'portion' ? Math.max(0.5, Math.round(g / ps.product.serving * 2) / 2) : Math.round(g);
+      drawSheet();
+    } else if (a === 'step') {
+      const n = qtyNow().n, d = Number(b.dataset.d), st = ps.mode === 'portion' ? 0.5 : 10;
+      ps.qty = Math.max(0, Math.round((n + d * st) / st) * st); drawSheet();
+    } else if (a === 'set') { ps.qty = Number(b.dataset.v); drawSheet(); }
+    else if (a === 'add') addProduct();
+  });
+  sheet.addEventListener('input', ev => {
+    if (!ps) return;
+    if (ev.target.id === 'ps-qty') {
+      ps.qty = ev.target.value;
+      const q = qtyNow(), s = document.getElementById('ps-sum'), add = sheet.querySelector('[data-ps="add"]');
+      if (s) s.innerHTML = `<b>${Math.round(q.grams)} ${ps.product.unit}</b> · ${q.kcal} kcal · ${fmtN(q.p)} g de protéines`;
+      if (add) add.disabled = !(q.grams > 0);
+    } else if (ev.target.id === 'ps-q') {
+      ps.q = ev.target.value;
+      const q = FD.norm(ps.q), lists = sheet.querySelectorAll('.plist');
+      if (lists[0] && !ps.results) lists[0].innerHTML = myProducts().filter(x => !q || FD.norm(x.label).includes(q)).slice(0, 12).map(x => prodRow(x, true)).join('');
+    }
+  });
+  sheet.addEventListener('submit', async ev => {
+    ev.preventDefault(); if (!ps) return;
+    const f = ev.target.dataset.psForm;
+    if (f === 'code') {
+      const code = (document.getElementById('ps-code').value || '').replace(/\D/g, '');
+      if (!PR.validCode(code)) { const s = document.getElementById('ps-status'); if (s) s.textContent = 'Ce code ne semble pas valide : vérifie les chiffres (8 ou 13 en général).'; return; }
+      camOff(); findCode(code);
+    } else if (f === 'search') {
+      const q = (document.getElementById('ps-q').value || '').trim(); ps.q = q;
+      if (q.length < 2) return;
+      go('loading', { msg: `Recherche de « ${q} »…` });
+      try { const res = await PR.search(q); if (ps) go('find', { results: res, q }); }
+      catch (e) { if (ps) go('find', { results: null, q, msg: 'Pas de connexion internet, ou le service est très sollicité : réessaie dans un moment.' }); }
+    }
+  });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && ps) closeProducts(false); });
 
   /* ================= SUIVI ================= */
   function sparkline(vals, better) {
@@ -2060,6 +2254,7 @@
 
   /* ================= RENDU ================= */
   function render() {
+    refreshProducts();
     if (CL.enabled && (!CL.user || ui.auth === 'reset')) { app.innerHTML = renderAuth(); nav(false); return; }
     if (ui.pickRole) { app.innerHTML = renderRolePick(); nav(false); return; }
     if (role() === 'coach') {
@@ -2303,6 +2498,8 @@
       case 'change-pass': ui.auth = 'reset'; ui.authMsg = ''; render(); window.scrollTo(0, 0); break;
       case 'logout': logout(); break;
       case 'delete-account': deleteAccount(); break;
+      case 'prod-scan': openProducts(b.dataset.meal, 'scan'); break;
+      case 'prod-find': openProducts(b.dataset.meal, 'find'); break;
       case 'open-food': ui.foodDate = b.dataset.date || D.today(); ui.back = ui.tab; ui.tab = 'food'; render(); window.scrollTo(0, 0); break;
       case 'food-day': { const d = D.add(ui.foodDate || D.today(), Number(b.dataset.d)); if (d > D.today()) break; ui.foodDate = d; render(); break; }
       case 'save-debrief': saveDebrief(); break;

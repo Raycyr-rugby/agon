@@ -347,3 +347,34 @@ textarea[data-cu], textarea[data-inj], .meal textarea { font: 16px/1.45 system-u
 .choice:hover, .choice:focus-visible { border-color: var(--accent); }
 .choice .small { color: var(--muted); }
 .found { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--card2); border: 1.5px solid var(--ok); }
+
+/* Produits scannés (Open Food Facts) */
+.meal-tools { gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.meal-tools .btn { flex: 1; margin: 0; }
+body.noscroll { overflow: hidden; }
+#psheet { position: fixed; inset: 0; z-index: 30; background: rgba(2, 10, 20, .72); display: flex; align-items: flex-end; justify-content: center; }
+#psheet[hidden] { display: none; }
+.psheet-box { width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
+.psheet-box header h2 { margin: 0; font-size: 1.15rem; }
+.psheet-box h3 { margin: 14px 0 4px; font-size: .95rem; color: var(--muted); }
+.psheet-box form.row { gap: 8px; margin: 10px 0; }
+.psheet-box form input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; }
+.psheet-box form .btn { margin: 0; }
+.psheet-box .btn { width: 100%; }
+.psheet-box form .btn { width: auto; }
+.scanbox { position: relative; margin-top: 10px; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+.scanbox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scanframe { position: absolute; left: 10%; right: 10%; top: 30%; bottom: 30%; border: 3px solid var(--accent); border-radius: 12px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); pointer-events: none; }
+.plist { list-style: none; padding: 0; margin: 0; }
+.prow { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); padding: 6px 0; }
+.prow .rowbtn { justify-content: flex-start; flex: 1; }
+.prow img, .prow .pimg { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; flex: 0 0 44px; display: flex; align-items: center; justify-content: center; }
+.prow .pimg { background: var(--card2); }
+.pcard { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0; }
+.pcard img { width: 72px; height: 72px; object-fit: contain; border-radius: 10px; background: #fff; flex: 0 0 72px; }
+.pcard p { margin: 6px 0 0; }
+.qtyrow { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.qtyrow input { width: 90px; text-align: center; font-size: 1.2rem; padding: 8px; border-radius: 10px; }
+.qtyrow span { flex: 1; }
+.tiny { font-size: .75rem; margin-top: 14px; }
+.tiny a { color: var(--sky); }

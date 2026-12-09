@@ -216,6 +216,17 @@
   ALIASES.sort((a, b) => b.k.length - a.k.length); // l'alias le plus long gagne (« pates crues » avant « pates »)
   const BY_ID = Object.fromEntries(FOODS.map(f => [f.id, f]));
 
+  // Produits scannés par l'utilisateur (Open Food Facts). Reconnus en priorité, par leur nom exact.
+  let PRODUCT_ALIASES = [];
+  function setProducts(list) {
+    PRODUCT_ALIASES = (list || []).filter(x => x && x.label).map(x => {
+      const portion = x.serving || 100, units = { portion };
+      if (x.pack) units.paquet = x.pack;
+      const food = { id: 'p:' + x.code, name: x.label, aliases: [x.label], kcal: x.kcal || 0, p: x.p || 0, c: x.c || 0, f: x.f || 0, portion, piece: x.serving || null, units, product: true };
+      return { k: key(x.label), food };
+    }).filter(a => a.k).sort((a, b) => b.k.length - a.k.length);
+  }
+
   const NUM_WORDS = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, dix: 10, demi: 0.5, demie: 0.5, quart: 0.25, '½': 0.5 };
   // Unités : [écritures possibles (normalisées, au singulier), nom interne, grammes par défaut (null = portion ou pièce de l'aliment)]
   const UNITS = [
@@ -247,7 +258,7 @@
   function findFoods(text) {
     let k = ' ' + key(text) + ' ';
     const found = [];
-    for (const a of ALIASES) {
+    for (const a of PRODUCT_ALIASES.concat(ALIASES)) {
       const i = k.indexOf(' ' + a.k + ' ');
       if (i < 0 || found.some(x => x.food === a.food)) continue;
       found.push({ food: a.food, pos: i });
@@ -309,7 +320,7 @@
     } else grams = food.portion;
     grams = Math.round(grams * factor);
     const r = x => Math.round(x * grams / 100 * 10) / 10;
-    return { raw: raw.trim(), food: food.id, name: food.name, grams, kcal: Math.round(food.kcal * grams / 100), p: r(food.p), c: r(food.c), f: r(food.f) };
+    return { raw: raw.trim(), food: food.id, name: food.name, product: !!food.product, grams, kcal: Math.round(food.kcal * grams / 100), p: r(food.p), c: r(food.c), f: r(food.f) };
   }
 
   // Séparer un repas en éléments : virgules (pas les décimales), retours à la ligne, « et », « avec », « + ».
@@ -361,5 +372,5 @@
     return out;
   }
 
-  RC.food = { FOODS, BY_ID, MEALS, parseMeal, parseItem, totals, targets, advice, norm };
+  RC.food = { FOODS, BY_ID, MEALS, parseMeal, parseItem, totals, targets, advice, norm, key, setProducts };
 })();
