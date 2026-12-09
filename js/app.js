@@ -1361,17 +1361,41 @@
     else prompt('Copie ce message :', text);
   }
 
+  // Le préparateur peut aussi jouer dans sa propre équipe.
+  const isMe = m => !!(CL.user && m.user_id === CL.user.id);
+  function coachPlaysCard(t) {
+    if (coach.members.some(isMe)) return `<div class="card info small"><p>🏉 Tu fais aussi partie des joueurs de cette équipe. Passe en mode joueur (Profil → Rôle) pour t’entraîner avec elle.</p></div>`;
+    return `<div class="card"><h2>🏉 Tu joues aussi ?</h2><p class="small">Rejoins ton équipe comme joueur : tu reçois tes propres programmes et tu suis tes séances, comme les autres. Tu pourras passer d’un mode à l’autre dans Profil → Rôle.</p>
+      <button class="btn secondary" data-action="c-join-self" data-id="${t.id}">Rejoindre « ${h(t.name)} » comme joueur</button></div>`;
+  }
+
+  async function joinOwnTeam(id) {
+    const t = coach.teams.find(x => x.id === id); if (!t) return;
+    if (state.team && state.team.id !== t.id && !confirm('En mode joueur, tu fais partie de « ' + state.team.name + ' ». La quitter pour rejoindre « ' + t.name + ' » ?')) return;
+    try {
+      if (state.team && state.team.id !== t.id) await CL.team.leave(state.team.id);
+      const j = await CL.team.join(t.code, P().name || (state.coach || {}).name || '');
+      state.team = { id: j.id, name: j.name, club: j.club || '', coachName: j.coach_name || '', share: false };
+      state.teamSentSig = null; save();
+      toast('Tu fais aussi partie de ' + t.name + ' comme joueur ✓');
+      if (confirm('Passer maintenant en mode joueur pour t’entraîner ? (Tu pourras revenir en mode préparateur dans Profil → Rôle.)')) { setRole('player'); refreshTeam(); return; }
+      coach.loaded = false; await loadCoach();
+    } catch (e) { toast(CL.message(e)); }
+    render();
+  }
+
   const levelRank = { red: 0, warn: 1, gray: 2 };
   function playerRow(m) {
     const pr = coach.progress[m.user_id];
     const s = pr && pr.summary;
-    if (!m.share_progress || !s) return `<li class="player muted"><span><b>${h(m.display_name || 'Joueur')}</b><br><span class="small">${m.share_progress ? 'Suivi partagé : en attente de la première synchronisation' : 'N’a pas partagé son suivi'}</span></span>
+    const me = isMe(m) ? ' <span class="tag ok">toi</span>' : '';
+    if (!m.share_progress || !s) return `<li class="player muted"><span><b>${h(m.display_name || 'Joueur')}</b>${me}<br><span class="small">${m.share_progress ? 'Suivi partagé : en attente de la première synchronisation' : 'N’a pas partagé son suivi'}</span></span>
       <button class="icon" data-action="c-remove" data-id="${m.user_id}" aria-label="Retirer de l’équipe">✕</button></li>`;
     const al = RC.team.alerts(s).sort((a, b) => levelRank[a.level] - levelRank[b.level]);
     const last = (s.readiness || []).slice(-1)[0];
     const pos = (s.positions || []).map(x => RC.POSITION[x] ? RC.POSITION[x].label.replace(/\s*\(.*\)/, '') : x).join(' / ');
     return `<li class="player" data-action="c-player" data-id="${m.user_id}"><span class="pscore ${last && D.diff(D.today(), last.date) <= 1 ? last.level : ''}">${last && D.diff(D.today(), last.date) <= 1 ? last.score : '–'}</span>
-      <span class="pmain"><b>${h(m.display_name || s.name || 'Joueur')}</b> <span class="small muted">${h(pos)}</span><br>
+      <span class="pmain"><b>${h(m.display_name || s.name || 'Joueur')}</b>${me} <span class="small muted">${h(pos)}</span><br>
         ${al.length ? al.slice(0, 3).map(a => `<span class="tag ${a.level}">${h(a.text)}</span>`).join('') : '<span class="tag ok">RAS</span>'}</span><span class="muted">›</span></li>`;
   }
 
@@ -1394,6 +1418,7 @@
       <div class="card code-card"><p class="small muted">Code de l’équipe</p><div class="code">${h(t.code)}</div>
         <button class="btn" data-action="c-share-code">📤 Inviter les joueurs</button>
         <p class="hint">Les joueurs créent un compte, choisissent « Je m’entraîne » et saisissent ce code (Profil → Mon équipe).</p></div>
+      ${coachPlaysCard(t)}
       ${reds ? `<div class="card warn"><b>${reds} joueur(s) à surveiller</b> : forme basse, charge en pic, douleur ou blessure.</div>` : ''}
       <div class="card"><div class="row between"><h2>Joueurs</h2><button class="link" data-action="c-reload">↻ Actualiser</button></div>
         <ul class="list players">${sorted.map(playerRow).join('') || '<li class="muted">Aucun joueur pour le moment. Partage le code de l’équipe.</li>'}</ul>
@@ -1617,6 +1642,7 @@
       case 'c-create': await createTeam(false); break;
       case 'c-create-more': await createTeam(true); break;
       case 'c-reload': coach.loaded = false; await loadCoach(); break;
+      case 'c-join-self': await joinOwnTeam(b.dataset.id); break;
       case 'c-team-pick': state.coach.teamId = b.dataset.id; save(); coach.loaded = false; await loadCoach(); break;
       case 'c-share-code': if (t) shareCode(t); break;
       case 'c-player': openCoachPlayer(b.dataset.id); break;
