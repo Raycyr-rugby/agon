@@ -112,6 +112,7 @@ revoke all on public.research_sessions from anon, authenticated;
 -- Principe :
 --  * Le préparateur crée une équipe (create_team) et reçoit un code à 6 caractères à donner aux joueurs.
 --  * Le joueur rejoint avec ce code (join_team). Le préparateur voit alors son prénom, rien d'autre.
+--    Le préparateur peut lui aussi rejoindre sa propre équipe comme joueur, s'il s'entraîne avec elle.
 --  * Documents (team_docs) : programmes (intégrés aux séances de chaque joueur) et documents à consulter.
 --  * Suivi (player_progress) : un résumé que l'app du joueur envoie SEULEMENT s'il a coché
 --    « mon préparateur peut voir ma progression » (share_progress). Décocher efface le résumé.
@@ -275,7 +276,8 @@ begin
   return t;
 end $$;
 
--- Rejoindre une équipe avec son code. Le préparateur ne peut pas rejoindre sa propre équipe comme joueur.
+-- Rejoindre une équipe avec son code. Le préparateur peut aussi rejoindre sa propre équipe comme joueur
+-- (il s'entraîne avec elle et apparaît dans la liste des joueurs, comme les autres).
 create or replace function public.join_team(p_code text, p_name text) returns json
 language plpgsql security definer set search_path = public as $$
 declare t public.teams;
@@ -283,7 +285,6 @@ begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   select * into t from public.teams where code = upper(trim(p_code));
   if t.id is null then raise exception 'team_not_found'; end if;
-  if t.coach_id = auth.uid() then raise exception 'own_team'; end if;
   insert into public.team_members (team_id, user_id, display_name)
     values (t.id, auth.uid(), left(trim(coalesce(p_name, '')), 80))
     on conflict (team_id, user_id) do update set display_name = excluded.display_name;

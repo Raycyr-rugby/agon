@@ -14,6 +14,7 @@ Ces étapes se font une seule fois, dans le tableau de bord Supabase (https://su
 3. Contrôle : **Table Editor** montre `user_state`, `research_consent`, `research_events`, `teams`, `team_members`, `team_docs`,
    `player_progress`, `coach_notes`, chacune avec le badge « RLS enabled ». **Storage** montre le dossier privé `team-docs` (fichiers des préparateurs, 10 Mo max).
 4. **Mise à jour de l'app** (équipes et préparateur physique) : relancer simplement tout le fichier `supabase/schema.sql`. Le script ne touche pas aux données existantes.
+5. **Mise à jour « le préparateur peut aussi jouer dans son équipe »** : même chose, relancer tout `supabase/schema.sql`. Tant que ce n'est pas fait, l'app affiche « Ta base Supabase n'est pas à jour » quand un préparateur essaie de rejoindre sa propre équipe.
 
 ## 3. Réglages de connexion (menu Authentication)
 1. **Sign In / Providers → Email** :

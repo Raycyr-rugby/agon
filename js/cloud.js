@@ -34,7 +34,7 @@
     if (c === 'same_password') return 'Le nouveau mot de passe doit être différent de l’ancien.';
     if (c === 'email_address_invalid' || m.includes('invalid email') || m.includes('unable to validate email')) return 'Adresse e-mail invalide.';
     if (m.includes('team_not_found')) return 'Code d’équipe inconnu. Vérifie-le auprès de ton préparateur physique.';
-    if (m.includes('own_team')) return 'C’est le code de ta propre équipe : tu en es le préparateur.';
+    if (m.includes('own_team')) return 'Ta base Supabase n’est pas à jour : relance le fichier supabase/schema.sql (voir SUPABASE.md).';
     if (m.includes('too many teams')) return 'Maximum 10 équipes par préparateur.';
     if (c === '42501' || m.includes('row-level security')) return 'Action non autorisée.';
     if (m.includes('payload too large') || m.includes('exceeded the maximum')) return 'Fichier trop lourd (10 Mo maximum).';
