@@ -19,6 +19,7 @@ Ouvrir ensuite http://localhost:8765.
 | `js/app.js` | Interface : choix du rôle, questionnaire, Aujourd'hui, Semaine, Séance, Suivi, Équipe, Profil ; écrans du préparateur physique |
 | `js/team.js` | Résumé de progression partagé avec le préparateur (si le joueur l'accepte) et alertes |
 | `js/cloud.js` | Compte, synchronisation, équipes, documents et fichiers (Supabase) |
+| `js/photos.js` | Photo du bandeau « Aujourd'hui » pour chaque sport (Unsplash, Licence Unsplash) |
 | `sw.js` | Fonctionnement hors ligne. Changer `CACHE` à chaque mise à jour |
 
 ## Règles principales du moteur
