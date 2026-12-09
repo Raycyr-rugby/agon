@@ -17,6 +17,8 @@ Ouvrir ensuite http://localhost:8765.
 | `js/exercises.js` | Bibliothèque d'exercices : description, consignes, sécurité, contrainte par zone du corps (0-3) |
 | `js/engine.js` | Moteur : phases de saison, semaine type, construction des séances, blessures, récupération, nutrition |
 | `js/app.js` | Interface : choix du rôle, questionnaire, Accueil, Check-up rapide, Santé (blessures, RDV, exos du kiné), Nutrition, Programme (Semaine, Suivi, Équipe), Séance, Profil ; écrans du préparateur physique |
+| `js/products.js` | Produits du commerce : lecture des codes-barres (caméra) et valeurs nutritives d'Open Food Facts |
+| `js/vendor/` | Lecteur de code-barres pour les téléphones sans lecteur intégré (iPhone, Firefox) : barcode-detector + zxing-wasm, licence MIT |
 | `js/team.js` | Résumé de progression partagé avec le préparateur (si le joueur l'accepte) et alertes |
 | `js/cloud.js` | Compte, synchronisation, équipes, documents et fichiers (Supabase) |
 | `js/photos.js` | Photo du bandeau « Aujourd'hui » pour chaque sport (Unsplash, Licence Unsplash) |
@@ -70,6 +72,8 @@ Au démarrage (« Commencer »), l'utilisateur choisit son rôle ; il peut chang
 
 ## Journal alimentaire (facultatif)
 - Aujourd'hui → « Noter mes repas » : petit-déjeuner, déjeuner, collation, dîner, en texte libre avec quantités approximatives (« 2 œufs », « 150 g de riz », « 1 cs d'huile »). Sans quantité : une portion moyenne.
+- Produits emballés : chaque repas a un bouton **📷 Scanner** (code-barres lu par la caméra, ou chiffres tapés à la main) et **🔍 Chercher** (par nom). Les valeurs viennent d'[Open Food Facts](https://ch.openfoodfacts.org), base libre (ODbL) qui contient beaucoup de produits Migros, Coop, Denner… Migros et Coop n'ouvrent pas leurs propres données aux applis. La quantité se donne en portions ou en grammes ; le produit est ajouté au texte du repas (« 2 portions Farmer Crunchy Honig Migros ») et gardé dans « Mes produits » (`state.products`) pour la prochaine fois. Produit inconnu : on l'écrit en texte libre.
+- Lecture du code-barres : lecteur intégré du navigateur sur Android (Chrome) ; sinon le lecteur inclus dans `js/vendor/` est chargé à la demande (environ 1 Mo, une seule fois).
 - Base d'environ 170 aliments courants (`js/foods.js`, valeurs moyennes pour 100 g, d'après les tables Ciqual). Estimations seulement.
 - Besoins du jour : métabolisme de base (Mifflin-St Jeor) × activité selon le type de journée (repos 1,55 ; entraînement 1,8 ; veille 1,65 ; match 1,9). Protéines 1,6-2,2 g/kg ; glucides selon le jour ; lipides 20-35 % de l'énergie.
 
