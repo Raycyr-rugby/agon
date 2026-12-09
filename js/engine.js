@@ -198,6 +198,15 @@
     return [...new Set(reasons)];
   }
 
+  // Exercices du kiné ou du médecin pour une blessure, au format d'un exercice de séance.
+  const FREQ = { jour: 'tous les jours', seance: 'à chaque séance', '2': '2 × par semaine', '3': '3 × par semaine', '4': '4 × par semaine', '5': '5 × par semaine' };
+  function kineItems(inj) {
+    return (inj.exos || []).filter(x => x.name).map(x => ({
+      block: 'Soins (kiné) : ' + injLabel(inj), id: 'kine_' + x.id, name: x.name, kine: true, rehab: true, note: x.note || '',
+      rx: { text: [x.dose, FREQ[x.freq]].filter(Boolean).join(' · ') || 'Selon les consignes du kiné' },
+    }));
+  }
+
   function injLabel(inj) {
     const z = ZONE[inj.zone];
     const side = inj.side && inj.side !== 'na' ? ' ' + (inj.side === 'g' ? 'G' : inj.side === 'd' ? 'D' : 'G+D') : '';
@@ -491,6 +500,9 @@
     const rehabZones = new Set();
     if (type !== 'PRIMER') {
       activeInjuries(profile).forEach(inj => {
+        // Exercices donnés par le kiné : ils remplacent le protocole automatique (l'avis du soignant passe avant).
+        const kine = kineItems(inj);
+        if (kine.length) { rehabZones.add(inj.zone); kine.forEach(it => rehab.push(it)); return; }
         const full = ((REHAB[inj.zone] || {})[inj.stage]) || [];
         // Séance de soins ou de récupération : protocole complet. Autres séances : 3 exercices clés.
         const list = type === 'PREV' || type === 'RECUP' ? full : full.slice(0, 3);
@@ -783,6 +795,6 @@
   Object.assign(RC, {
     ZONES, ZONE, INJURY_TYPES, STAGES, STAGE, LEVELS, LEVEL_MIGRATION, POSITIONS, POSITION, TESTS, PHASES, TYPES, NUTRI_Q,
     emphasis, currentMax, lastUsed, epley, allowedLoads, activeInjuries, injLabel, weekContext,
-    planWeek, buildSession, readiness, painFlags, painReports, sessionLoad, trainingLoad, nutritionAdvice, sleepAdvice, REHAB, injuryConflict, scoreDay, equipSet, canUse,
+    planWeek, buildSession, readiness, painFlags, painReports, sessionLoad, trainingLoad, nutritionAdvice, sleepAdvice, REHAB, FREQ, kineItems, injuryConflict, scoreDay, equipSet, canUse,
   });
 })();

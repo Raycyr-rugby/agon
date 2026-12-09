@@ -60,8 +60,17 @@
     return RC.TYPES[key] ? RC.TYPES[key].icon + ' ' + RC.TYPES[key].label : key;
   }
   function toast(msg) {
-    const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+    document.querySelectorAll('.toast').forEach(x => x.remove());
+    const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+  }
+  // Message avec bouton « Annuler » : on peut revenir sur une suppression (pas de fenêtre de confirmation).
+  function toastUndo(msg, undo) {
+    document.querySelectorAll('.toast').forEach(x => x.remove());
+    const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status');
+    t.innerHTML = `<span>${msg}</span> <button class="link">Annuler</button>`;
+    t.querySelector('button').onclick = () => { t.remove(); undo(); };
+    document.body.appendChild(t); setTimeout(() => t.remove(), 5000);
   }
 
   /* ================= COMPTE ET SYNCHRONISATION ================= */
@@ -620,22 +629,6 @@
     return out.length ? `<div class="card warn">${out.map(x => `<p>⚠️ ${x}</p>`).join('')}</div>` : '';
   }
 
-  function checkinForm(w) {
-    w = w || { sleepH: P().sleep.hours || 7.5, sleepQ: 3, energy: 3, soreness: 3, stress: 3, mood: 3, pain: {} };
-    const scale = (k, labels) => `<div class="scale"><span>${labels[0]}</span><div>${[1, 2, 3, 4, 5].map(v => `<button class="dot ${Number(w[k]) === v ? 'on' : ''}" data-action="ci" data-k="${k}" data-v="${v}">${v}</button>`).join('')}</div><span>${labels[1]}</span></div>`;
-    ui.ci = Object.assign({}, w, { pain: Object.assign({}, w.pain) });
-    return `<div class="card"><h2>Comment vous sentez-vous ?</h2>
-      <label>Heures de sommeil<input type="number" step="0.5" min="0" max="14" data-ci-f="sleepH" value="${h(w.sleepH)}"></label>
-      <p class="lbl">Qualité du sommeil</p>${scale('sleepQ', ['mauvaise', 'excellente'])}
-      <p class="lbl">Énergie</p>${scale('energy', ['épuisé', 'en pleine forme'])}
-      <p class="lbl">Courbatures</p>${scale('soreness', ['très fortes', 'aucune'])}
-      <p class="lbl">Stress</p>${scale('stress', ['très stressé', 'détendu'])}
-      <p class="lbl">Moral</p>${scale('mood', ['bas', 'excellent'])}
-      ${P().sex === 'femme' && P().female.track ? `<p class="lbl">Symptômes liés au cycle</p><div class="scale"><span>aucun</span><div>${[0, 1, 2, 3].map(v => `<button class="dot ${Number(w.cycleSym || 0) === v ? 'on' : ''}" data-action="ci" data-k="cycleSym" data-v="${v}">${v}</button>`).join('')}</div><span>forts</span></div>` : ''}
-      ${RC.activeInjuries(P()).map(i => `<label>Douleur ${h(RC.injLabel(i))} (0-10)<input type="number" min="0" max="10" data-ci-pain="${i.id}" value="${h(w.pain[i.id] != null ? w.pain[i.id] : i.pain)}"></label>`).join('')}
-      <button class="btn" data-action="save-ci">Enregistrer</button></div>`;
-  }
-
   // Message affiché une fois après un bilan.
   function flashCard() {
     const m = ui.flash; ui.flash = null;
@@ -687,17 +680,259 @@
       swap = `<button class="btn secondary" data-action="open-session" data-date="${today}" data-type="RECUP">Faire une séance de récupération à la place</button>`;
     }
 
+    const inj = declared(), next = upcomingAppts()[0], todo = kineTodo(today);
+    const alerts = injuryAlerts();
+    const health = inj.length || next || todo.length || alerts ? `<section class="card"><h2>🩹 Santé</h2><ul class="list compact">
+        ${alerts ? '<li><span>⚠️ <b>Points d’attention</b> à lire</span></li>' : ''}
+        ${inj.length ? `<li><span>${inj.length} blessure${inj.length > 1 ? 's' : ''} suivie${inj.length > 1 ? 's' : ''} : ${h(inj.map(i => RC.injLabel(i)).join(', '))}</span></li>` : ''}
+        ${next ? `<li><span>📅 Prochain RDV : <b>${h(apptLabel(next))}</b></span></li>` : ''}
+</ul>
+        ${todo.length ? `<p class="lbl">📝 Exos du kiné aujourd’hui</p>${kineChecklist(today)}` : ''}
+        <button class="link more" data-action="tab" data-tab="health">Voir ma santé →</button></section>` : '';
+
     return `<header class="banner">${bannerPhoto()}<div class="banner-txt"><p class="small">${h(D.nice(today))}</p><h1>Salut ${h(P().name)} 👋</h1></div></header>
       ${installCard()}
       ${flashCard()}
       ${teamTodayCards()}
+      ${checkupCard()}
       ${missingDebriefs()}
+      <section class="card"><h2>🏋️ Au programme aujourd’hui</h2>${todayHtml}${swap}<button class="link more" data-action="tab" data-tab="week">Voir la semaine →</button></section>
+      ${health}
+      <section class="card"><h2>🍽️ Nutrition · ${dtLabel}</h2><p class="small">${h(n.protein)}</p>${foodSummary(today)}
+        <div class="row"><button class="btn secondary" data-action="open-food" data-date="${today}">Noter mes repas</button></div>
+        <button class="link more" data-action="tab" data-tab="nutrition">Conseils nutrition →</button></section>`;
+  }
+
+  /* ================= SANTÉ : CHECK-UP, BLESSURES, RDV, EXOS DU KINÉ ================= */
+  const WHO = [['medecin', 'Médecin'], ['kine', 'Kiné / physio'], ['osteo', 'Ostéo'], ['specialiste', 'Spécialiste'], ['autre', 'Autre']];
+  const whoLabel = w => (WHO.find(x => x[0] === w) || [w, w || ''])[1];
+  const appts = () => (P().appts = P().appts || []);
+  const upcomingAppts = () => appts().filter(a => a.date >= D.today()).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const injById = id => P().injuries.find(i => i.id === id);
+  const declared = () => P().injuries.filter(i => i.active !== false);
+  const shortDate = d => D.nice(d, { weekday: 'short', day: 'numeric', month: 'short' });
+  const apptLabel = a => `${whoLabel(a.who)} · ${shortDate(a.date)}${a.time ? ' à ' + a.time.replace(':', ' h ') : ''}`;
+  function injHistory(inj, text) { inj.history = inj.history || []; inj.history.push({ date: D.today(), text }); }
+  const doneOn = date => ((state.rehabDone || {})[date] || []);
+
+  // Exos du kiné à faire ce jour-là (hors « à chaque séance », déjà intégrés aux séances).
+  function kineTodo(date) {
+    const mon = D.monday(date), out = [];
+    declared().forEach(inj => (inj.exos || []).forEach(x => {
+      if (!x.name || x.freq === 'seance') return;
+      const key = 'kine_' + x.id, done = doneOn(date).includes(key);
+      let week = 0;
+      for (let k = 0; k < 7; k++) { const d = D.add(mon, k); if (doneOn(d).includes(key)) week++; }
+      if (x.freq !== 'jour' && !done && week >= Number(x.freq)) return; // quota de la semaine atteint
+      out.push({ inj, x, key, done, week });
+    }));
+    return out;
+  }
+  function kineChecklist(date) {
+    const list = kineTodo(date);
+    if (!list.length) return '';
+    return `<ul class="checklist">${list.map(({ inj, x, key, done, week }) => `<li><label class="inline"><input type="checkbox" data-rdone="${key}" ${chk(done)}>
+      <span><b>${h(x.name)}</b>${x.dose ? ' · ' + h(x.dose) : ''}<br><span class="small muted">${h(RC.injLabel(inj))}${x.freq !== 'jour' ? ` · ${week}/${h(x.freq)} cette semaine` : ''}</span></span></label></li>`).join('')}</ul>`;
+  }
+
+  // Carte d'entrée du check-up (Accueil et Santé).
+  function checkupCard() {
+    const w = state.wellness[D.today()];
+    if (!w) return `<section class="card cta" aria-labelledby="cu-title"><h2 id="cu-title">Comment ça va aujourd’hui ?</h2>
+      <p class="small">Sommeil, forme, blessures, rendez-vous : une minute pour que ta séance s’adapte à toi.</p>
+      <button class="btn big" data-action="open-checkup">Check-up rapide</button></section>`;
+    const r = RC.readiness(w);
+    return `<section class="card ready ${r.level}"><div class="score" aria-label="Forme ${r.score} sur 100">${r.score}</div><div><b>Forme du jour</b><p>${h(r.msg)}</p>
+      <button class="link" data-action="open-checkup">Refaire le check-up</button></div></section>`;
+  }
+
+  const scaleHtml = (k, labels, vals) => `<div class="scale" role="group" aria-label="${h(labels[2] || k)}"><span>${labels[0]}</span><div>${(vals || [1, 2, 3, 4, 5]).map(v => `<button class="dot ${Number(ui.ci[k] || 0) === v ? 'on' : ''}" aria-pressed="${Number(ui.ci[k] || 0) === v}" data-action="ci" data-k="${k}" data-v="${v}">${v}</button>`).join('')}</div><span>${labels[1]}</span></div>`;
+  const painRange = (attr, id, v) => `<div class="range"><input type="range" min="0" max="10" step="1" ${attr}="${id}" value="${h(v)}" aria-label="Douleur sur 10"><output>${h(v)}/10</output></div>`;
+
+  function openCheckup() {
+    const w = state.wellness[D.today()];
+    const pain = {}; RC.activeInjuries(P()).forEach(i => { pain[i.id] = Number(i.pain) || 0; });
+    ui.ci = w ? JSON.parse(JSON.stringify(Object.assign({ pain: {} }, w))) : { sleepH: P().sleep.hours || 7.5, sleepQ: 3, energy: 3, soreness: 3, stress: 3, mood: 3, pain };
+    ui.ci.pain = Object.assign(pain, ui.ci.pain);
+    ui.cu = {};
+    if (ui.tab !== 'checkup') ui.back = ui.tab;
+    ui.tab = 'checkup'; render(); window.scrollTo(0, 0);
+  }
+
+  function addInjuryForm(open) {
+    return `<details class="card sub-card" ${open ? 'open' : ''}><summary>＋ Signaler une nouvelle douleur ou blessure</summary>
+      <label>Zone<select id="i-zone">${RC.ZONES.map(z => opt(z.id, z.label, ui.injZone || 'epaule')).join('')}</select></label>
+      <label>Côté<select id="i-side">${opt('g', 'Gauche')}${opt('d', 'Droit')}${opt('gd', 'Les deux')}${opt('na', 'Sans objet')}</select></label>
+      <label>Type<select id="i-type">${(RC.INJURY_TYPES[ui.injZone || 'epaule'] || []).map(t => opt(t, t)).join('')}</select></label>
+      <label>Stade<select id="i-stage">${RC.STAGES.map(s => opt(s.id, s.label, 'aigu')).join('')}</select></label>
+      <p class="hint" id="i-stage-desc">${h(RC.STAGE.aigu.desc)}</p>
+      <label>Douleur actuelle (0-10)<input id="i-pain" type="number" inputmode="numeric" min="0" max="10" value="3"></label>
+      <button class="btn secondary" data-action="add-inj">Ajouter</button></details>`;
+  }
+
+  function apptForm(injId) {
+    const inj = declared();
+    return `<details class="sub-card"><summary>＋ Ajouter un rendez-vous</summary>
+      <div class="row two"><label>Date<input type="date" id="ap-date" min="${D.today()}" value="${D.add(D.today(), 7)}"></label><label>Heure <span class="muted small">(facultatif)</span><input type="time" id="ap-time"></label></div>
+      <label>Avec<select id="ap-who">${WHO.map(([v, l]) => opt(v, l, 'kine')).join('')}</select></label>
+      ${injId ? `<input type="hidden" id="ap-inj" value="${h(injId)}">` : inj.length ? `<label>Pour<select id="ap-inj">${opt('', 'Pas de blessure en particulier')}${inj.map(i => opt(i.id, RC.injLabel(i), inj.length === 1 ? i.id : '')).join('')}</select></label>` : ''}
+      <label>Note <span class="muted small">(facultatif)</span><input id="ap-note" placeholder="Ex. : bilan de reprise, apporter l’IRM"></label>
+      <button class="btn secondary" data-action="add-appt">Ajouter le rendez-vous</button></details>`;
+  }
+
+  function apptList(list) {
+    return `<ul class="list">${list.map(a => { const i = a.injId && injById(a.injId); return `<li><span><b>📅 ${h(apptLabel(a))}</b>${i ? `<br><span class="small muted">${h(RC.injLabel(i))}</span>` : ''}${a.note ? `<br><span class="small">${h(a.note)}</span>` : ''}</span>
+      <button class="icon" data-action="del-appt" data-id="${a.id}" aria-label="Supprimer ce rendez-vous">✕</button></li>`; }).join('') || '<li class="muted">Aucun rendez-vous prévu.</li>'}</ul>`;
+  }
+
+  function renderCheckup() {
+    const ci = ui.ci, inj = declared(), flags = (P().flags || []).filter(f => f.until >= D.today());
+    const injBlock = i => {
+      const cu = ui.cu[i.id] || {};
+      return `<div class="inj-cu"><div class="row between"><b>${h(RC.injLabel(i))}</b><span class="badge stage-${h(i.stage)}">${h(RC.STAGE[i.stage].label.split(' /')[0])}</span></div>
+        <p class="lbl">Douleur aujourd’hui</p>${painRange('data-ci-pain', i.id, ci.pain[i.id] != null ? ci.pain[i.id] : i.pain)}
+        <details ${Object.keys(cu).length ? 'open' : ''}><summary>Du nouveau ? Diagnostic, consignes, évolution</summary>
+          <label>Où en est la blessure ?<select data-cu="${i.id}" data-k="stage">${RC.STAGES.map(s => opt(s.id, s.label, cu.stage || i.stage)).join('')}</select></label>
+          <label>Diagnostic <span class="muted small">(si tu en as eu un)</span><input data-cu="${i.id}" data-k="diag" value="${h(cu.diag != null ? cu.diag : (i.diag && i.diag.text) || '')}" placeholder="Ex. : entorse du ligament latéral, grade 2"></label>
+          <label>Posé par<select data-cu="${i.id}" data-k="by">${WHO.map(([v, l]) => opt(v, l, cu.by || (i.diag && i.diag.by) || 'medecin')).join('')}</select></label>
+          <label>Consignes reçues<textarea rows="2" data-cu="${i.id}" data-k="advice" placeholder="Ex. : pas de course pendant 10 jours, glace 3 × par jour">${h(cu.advice != null ? cu.advice : i.advice || '')}</textarea></label>
+          <label class="inline"><input type="checkbox" data-cu="${i.id}" data-k="healed" ${chk(cu.healed)}><span>Elle est guérie</span></label>
+          <button class="link" data-action="open-inj" data-id="${i.id}">Ajouter des exos du kiné ou voir la fiche complète →</button></details></div>`;
+    };
+    return `<header class="top"><button class="link" data-action="close-checkup">← Annuler</button><h1>Check-up rapide</h1><p class="muted small">${h(D.nice(D.today()))} · environ 1 minute</p></header>
+      <section class="card"><h2>😴 Sommeil</h2>
+        <label>Heures de sommeil<input type="number" inputmode="decimal" step="0.5" min="0" max="14" data-ci-f="sleepH" value="${h(ci.sleepH)}"></label>
+        <p class="lbl">Qualité</p>${scaleHtml('sleepQ', ['mauvaise', 'excellente', 'Qualité du sommeil'])}</section>
+      <section class="card"><h2>⚡ Forme</h2>
+        <p class="lbl">Énergie</p>${scaleHtml('energy', ['épuisé', 'au top', 'Énergie'])}
+        <p class="lbl">Courbatures</p>${scaleHtml('soreness', ['très fortes', 'aucune', 'Courbatures'])}
+        <p class="lbl">Stress</p>${scaleHtml('stress', ['très stressé', 'détendu', 'Stress'])}
+        <p class="lbl">Moral</p>${scaleHtml('mood', ['bas', 'excellent', 'Moral'])}
+        ${P().sex === 'femme' && P().female.track ? `<p class="lbl">Symptômes liés au cycle</p>${scaleHtml('cycleSym', ['aucun', 'forts', 'Symptômes du cycle'], [0, 1, 2, 3])}` : ''}</section>
+      <section class="card"><h2>🩹 Blessures et douleurs</h2>
+        ${inj.length || flags.length ? '' : '<p class="small muted">Aucune blessure en cours. Tant mieux !</p>'}
+        ${inj.map(injBlock).join('')}
+        ${flags.map(f => `<div class="inj-cu"><b>${h(RC.injLabel(f))}</b> <span class="small muted">zone ménagée (signalée dans un bilan)</span>
+          <p class="lbl">Douleur aujourd’hui</p>${painRange('data-ci-pain', f.id, ci.pain[f.id] != null ? ci.pain[f.id] : f.pain)}
+          <button class="link" data-action="flag-to-inj" data-id="${f.id}">La déclarer comme blessure</button></div>`).join('')}
+        ${addInjuryForm(false)}</section>
+      <section class="card"><h2>📅 Rendez-vous</h2>${apptList(upcomingAppts())}${apptForm()}</section>
+      <section class="card"><h2>📝 Exos du kiné</h2>${kineChecklist(D.today()) || `<p class="small muted">${inj.length ? 'Ton kiné t’a donné des exercices ? Ajoute-les dans la fiche de la blessure (« Du nouveau ? » ci-dessus) : ils s’intégreront à tes séances.' : 'Rien à faire aujourd’hui.'}</p>`}</section>
+      <div class="sticky-save"><button class="btn big" data-action="save-checkup">Enregistrer mon check-up</button></div>`;
+  }
+
+  function saveCheckup() {
+    const p = P(), today = D.today(), news = [];
+    const ci = Object.assign({}, ui.ci);
+    state.wellness[today] = ci;
+    Object.keys(ci.pain || {}).forEach(id => { const i = injById(id); if (i) i.pain = ci.pain[id]; });
+    Object.keys(ui.cu || {}).forEach(id => {
+      const i = injById(id), cu = ui.cu[id]; if (!i) return;
+      if (cu.stage && cu.stage !== i.stage) { i.stage = cu.stage; injHistory(i, 'Stade : ' + RC.STAGE[i.stage].label); news.push(`${RC.injLabel(i)} : stade « ${RC.STAGE[i.stage].label} ». Les exercices autorisés sont mis à jour.`); }
+      const diag = cu.diag != null ? cu.diag.trim() : null;
+      if ((diag && diag !== ((i.diag || {}).text || '')) || (cu.by && i.diag && cu.by !== i.diag.by)) {
+        i.diag = { text: diag != null ? diag : (i.diag || {}).text, by: cu.by || (i.diag || {}).by || 'medecin', date: today };
+        injHistory(i, `Diagnostic (${whoLabel(i.diag.by)}) : ${i.diag.text}`);
+        if (i.stage === 'aigu' && !cu.stage) news.push(`${RC.injLabel(i)} : diagnostic enregistré. Pense à indiquer le stade (rééducation…) pour débloquer plus d’exercices.`);
+      }
+      if (cu.advice != null && cu.advice.trim() !== (i.advice || '')) { i.advice = cu.advice.trim(); injHistory(i, 'Consignes : ' + i.advice); news.push(`${RC.injLabel(i)} : consignes affichées en haut de tes séances.`); }
+      if (cu.healed) { i.active = false; injHistory(i, 'Guérie'); news.push(`${RC.injLabel(i)} : guérie 💪. Le programme redevient complet.`); }
+    });
+    ui.cu = {}; ui.editCi = false;
+    save();
+    const r = RC.readiness(ci);
+    ui.flash = [`<b>Check-up enregistré ✓</b> Forme ${r.score}/100 : ${h(r.msg)}`].concat(news.map(h));
+    ui.tab = ui.back && ui.back !== 'checkup' ? ui.back : 'today'; ui.back = null;
+    render(); window.scrollTo(0, 0);
+  }
+
+  function injuryRow(i) {
+    const next = upcomingAppts().find(a => a.injId === i.id);
+    const nx = (i.exos || []).filter(x => x.name).length;
+    const meta = [RC.STAGE[i.stage].label, 'douleur ' + i.pain + '/10'].concat(i.diag && i.diag.text ? ['diagnostic : ' + i.diag.text] : ['pas encore de diagnostic']);
+    return `<li><button class="rowbtn" data-action="open-inj" data-id="${i.id}"><span><b>${h(RC.injLabel(i))}</b><br><span class="small muted">${h(meta.join(' · '))}</span>
+      ${next || nx ? `<br><span class="small">${next ? '📅 ' + h(apptLabel(next)) : ''}${next && nx ? ' · ' : ''}${nx ? '📝 ' + nx + ' exo' + (nx > 1 ? 's' : '') + ' du kiné' : ''}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
+  }
+
+  function formeBars() {
+    const bars = [];
+    for (let k = 13; k >= 0; k--) {
+      const d = D.add(D.today(), -k); const r = RC.readiness(state.wellness[d]);
+      bars.push(`<div class="bar" title="${d}"><div class="${r ? r.level : ''}" style="height:${r ? r.score : 0}%"></div><span>${D.parse(d).getDate()}</span></div>`);
+    }
+    return `<div class="bars">${bars.join('')}</div>`;
+  }
+
+  function renderHealth() {
+    const inj = declared(), healed = P().injuries.filter(i => i.active === false);
+    const flags = (P().flags || []).filter(f => f.until >= D.today());
+    const todo = kineChecklist(D.today());
+    return `<header class="top"><h1>Santé</h1><p class="muted small">Forme, blessures, rendez-vous et exos du kiné</p></header>
+      ${flashCard()}
+      ${checkupCard()}
       ${injuryAlerts()}
-      ${phaseCard(wp.ctx)}
-      ${w && !ui.editCi ? `<div class="card ready ${r.level}"><div class="score">${r.score}</div><div><b>Forme du jour</b><p>${h(r.msg)}</p><button class="link" data-action="edit-ci">Modifier</button></div></div>` : checkinForm(w)}
-      <div class="card"><h2>Au programme aujourd'hui</h2>${todayHtml}${swap}</div>
-      <div class="card"><h2>Nutrition – ${dtLabel}</h2><ul class="tips"><li>${h(n.protein)}</li><li>${h(n.carbs)}</li><li>${h(n.water)}</li>${n.tips.slice(0, 2).map(t => `<li>${h(t)}</li>`).join('')}</ul>
-        ${foodSummary(today)}<button class="btn secondary" data-action="open-food" data-date="${today}">🍽️ Noter mes repas <span class="small muted">(facultatif)</span></button></div>`;
+      <section class="card"><h2>🩹 Mes blessures</h2>
+        <ul class="list">${inj.map(injuryRow).join('')}${flags.map(f => `<li><span><b>${h(RC.injLabel(f))}</b><br><span class="small muted">Zone ménagée jusqu’au ${h(D.nice(f.until, { day: 'numeric', month: 'long' }))} (douleur signalée dans un bilan)</span></span><button class="btn small secondary" data-action="flag-to-inj" data-id="${f.id}">Déclarer</button></li>`).join('')}
+        ${inj.length || flags.length ? '' : '<li class="muted">Aucune blessure en cours.</li>'}</ul>
+        ${addInjuryForm(false)}
+        ${healed.length ? `<details><summary class="small">Blessures guéries (${healed.length})</summary><ul class="list">${healed.map(i => `<li><button class="rowbtn" data-action="open-inj" data-id="${i.id}"><span>${h(RC.injLabel(i))}${i.since ? `<br><span class="small muted">depuis le ${h(D.nice(i.since, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul></details>` : ''}</section>
+      <section class="card"><h2>📅 Prochains rendez-vous</h2>${apptList(upcomingAppts())}${apptForm()}</section>
+      ${todo ? `<section class="card"><h2>📝 Exos du kiné aujourd’hui</h2>${todo}</section>` : ''}
+      <section class="card"><h2>📈 Forme sur 14 jours</h2>${formeBars()}<p class="hint">Score calculé à partir de ton check-up : sommeil, énergie, courbatures, stress, moral.</p></section>`;
+  }
+
+  function renderInjury() {
+    const i = injById(ui.injId);
+    if (!i) { ui.tab = 'health'; return renderHealth(); }
+    const d = i.diag || {}, mine = appts().filter(a => a.injId === i.id).sort((a, b) => a.date.localeCompare(b.date));
+    const painHist = [];
+    for (let k = 20; k >= 0; k--) { const w = state.wellness[D.add(D.today(), -k)]; if (w && w.pain && w.pain[i.id] != null) painHist.push(Number(w.pain[i.id])); }
+    return `<header class="top">${ui.injFrom === 'checkup' ? '<button class="link" data-action="resume-checkup">← Retour au check-up</button>' : '<button class="link" data-action="tab" data-tab="health">← Santé</button>'}<h1>${h(RC.injLabel(i))}</h1>
+        <p class="muted small">${i.since ? 'Depuis le ' + h(D.nice(i.since, { day: 'numeric', month: 'long', year: 'numeric' })) : ''}${i.active === false ? ' · guérie' : ''}</p></header>
+      <section class="card"><h2>Où en est-elle ?</h2>
+        <label>Stade<select data-inj="${i.id}" data-k="stage">${RC.STAGES.map(s => opt(s.id, s.label, i.stage)).join('')}</select></label>
+        <p class="hint">${h(RC.STAGE[i.stage].desc)}</p>
+        <p class="lbl">Douleur actuelle</p>${painRange('data-inj-pain', i.id, i.pain)}
+        ${painHist.length > 1 ? `<p class="small muted">Évolution (3 semaines) ${sparkline(painHist)}</p>` : ''}</section>
+      <section class="card"><h2>🩺 Diagnostic</h2>
+        <label>Ce qui a été diagnostiqué<input data-injd="text" value="${h(d.text || '')}" placeholder="Ex. : élongation de l’ischio, grade 1"></label>
+        <div class="row two"><label>Par<select data-injd="by">${WHO.map(([v, l]) => opt(v, l, d.by || 'medecin')).join('')}</select></label>
+          <label>Le<input type="date" data-injd="date" value="${h(d.date || '')}" max="${D.today()}"></label></div></section>
+      <section class="card"><h2>📋 Consignes</h2>
+        <label>Consignes du médecin ou du kiné<textarea rows="3" data-inj="${i.id}" data-k="advice" placeholder="Ex. : glace 3 × par jour, reprise de la course dans 10 jours">${h(i.advice || '')}</textarea></label>
+        <label>Interdit pour l’instant <span class="muted small">(facultatif)</span><textarea rows="2" data-inj="${i.id}" data-k="restrictions" placeholder="Ex. : pas de contact, pas de sprint">${h(i.restrictions || '')}</textarea></label>
+        <p class="hint">Ces consignes s’affichent en haut de chacune de tes séances.</p></section>
+      <section class="card"><h2>📝 Exos du kiné</h2>
+        <p class="hint">Ils remplacent les exercices de soins automatiques de l’app dans tes séances. Ceux à faire « tous les jours » ou « x fois par semaine » apparaissent aussi en liste à cocher sur l’accueil.</p>
+        <ul class="list">${(i.exos || []).map(x => `<li><span><b>${h(x.name)}</b><br><span class="small muted">${h([x.dose, RC.FREQ[x.freq]].filter(Boolean).join(' · '))}</span>${x.note ? `<br><span class="small">${h(x.note)}</span>` : ''}</span>
+          <button class="icon" data-action="del-kx" data-inj="${i.id}" data-id="${x.id}" aria-label="Supprimer ${h(x.name)}">✕</button></li>`).join('') || '<li class="muted">Aucun exercice saisi.</li>'}</ul>
+        <details class="sub-card" ${(i.exos || []).length && !ui.kxOpen ? '' : 'open'}><summary>＋ Ajouter un exercice</summary>
+          <label>Nom de l’exercice<input id="kx-name" placeholder="Ex. : pont fessier sur une jambe"></label>
+          <div class="row two"><label>Dosage<input id="kx-dose" placeholder="Ex. : 3 × 12, ou 3 × 30 s"></label>
+            <label>Fréquence<select id="kx-freq">${Object.keys(RC.FREQ).map(k => opt(k, RC.FREQ[k], 'jour')).join('')}</select></label></div>
+          <label>Note <span class="muted small">(facultatif)</span><input id="kx-note" placeholder="Ex. : lentement, sans douleur"></label>
+          <button class="btn secondary" data-action="add-kx" data-id="${i.id}">Ajouter l’exercice</button></details></section>
+      <section class="card"><h2>📅 Rendez-vous</h2>${apptList(mine)}${apptForm(i.id)}</section>
+      ${(i.history || []).length ? `<section class="card"><h2>🕓 Historique</h2><ul class="timeline">${i.history.slice().reverse().map(e => `<li><span class="small muted">${h(D.nice(e.date, { day: 'numeric', month: 'short' }))}</span> ${h(e.text)}</li>`).join('')}</ul></section>` : ''}
+      <div class="row"><button class="btn secondary" data-action="toggle-inj" data-id="${i.id}">${i.active === false ? 'Elle est revenue' : 'Marquer comme guérie'}</button>
+        <button class="btn danger" data-action="del-inj" data-id="${i.id}">Supprimer</button></div>`;
+  }
+
+  /* ================= NUTRITION ================= */
+  function renderNutrition() {
+    const today = D.today(), dt = dayTypeOn(today), n = RC.nutritionAdvice(P(), dt);
+    return `<header class="top"><h1>Nutrition</h1><p class="muted small">${h(D.nice(today))} · ${h(dtName(dt))}</p></header>
+      <section class="card"><h2>Aujourd’hui dans ton assiette</h2><ul class="tips"><li>${h(n.protein)}</li><li>${h(n.carbs)}</li><li>${h(n.water)}</li></ul></section>
+      <section class="card"><h2>🍽️ Mes repas</h2>${foodSummary(today)}<button class="btn" data-action="open-food" data-date="${today}">Noter mes repas</button><p class="hint">Facultatif. Écris simplement ce que tu as mangé, l’app estime les apports.</p></section>
+      <section class="card"><div class="row between"><h2>Mes habitudes</h2><button class="link" data-action="edit-step" data-step="recovery">Modifier</button></div>
+        <p>Score : <b>${n.score}/${RC.NUTRI_Q.length}</b></p><ul class="tips">${n.tips.map(t => `<li>${h(t)}</li>`).join('')}</ul></section>`;
+  }
+
+  // Onglets internes de « Programme » : Semaine, Suivi, Équipe.
+  function progTabs() {
+    const tabs = [['week', 'Semaine'], ['track', 'Suivi']].concat(state.team || canCloud() ? [['team', 'Équipe']] : []);
+    const unread = myNotes().some(x => !x.read_at);
+    return `<div class="seg" role="tablist" aria-label="Programme">${tabs.map(([t, l]) => `<button role="tab" aria-selected="${ui.tab === t}" class="${ui.tab === t ? 'on' : ''}" data-tab="${t}">${l}${t === 'team' && unread ? ' <i class="ndot inline" aria-label="non lu"></i>' : ''}</button>`).join('')}</div>`;
   }
 
   const placeLabel = p => ({ salle: '🏢 Salle', maison: '🏠 Maison', terrain: '🌳 Terrain / dehors' }[p] || p);
@@ -721,9 +956,9 @@
       const md = d.match ? 'MD' : d.toNext !== null && d.toNext <= 5 ? 'MD-' + d.toNext : d.fromPrev !== null && d.fromPrev <= 2 ? 'MD+' + d.fromPrev : '';
       return `<div class="day ${d.date === today ? 'today' : ''}"><div class="dname">${RC.DAYS_SHORT[d.i]}<br><span class="small">${D.parse(d.date).getDate()}</span>${md ? `<span class="md">${md}</span>` : ''}</div><div class="dchips">${chips.join('')}</div></div>`;
     }).join('');
-    return `<header class="top row between"><button class="icon" data-action="wk" data-d="-1">◀</button>
+    return `${progTabs()}<header class="top row between"><button class="icon" data-action="wk" data-d="-1" aria-label="Semaine précédente">◀</button>
         <div class="center"><h1>Semaine</h1><p class="muted small">du ${h(D.nice(monday, { day: 'numeric', month: 'short' }))} au ${h(D.nice(wp.ctx.sunday, { day: 'numeric', month: 'short' }))}</p></div>
-        <button class="icon" data-action="wk" data-d="1">▶</button></header>
+        <button class="icon" data-action="wk" data-d="1" aria-label="Semaine suivante">▶</button></header>
       ${phaseCard(wp.ctx)}
       <div class="week">${days}</div>
       ${wp.missing.length ? `<div class="card info">Pas de créneau compatible pour : ${h(wp.missing.join(', '))}. Ajoutez une disponibilité dans le Profil pour les placer.</div>` : ''}
@@ -750,10 +985,16 @@
       if (adapt.light && ['FORCE_BAS', 'FORCE_HAUT', 'TOTAL', 'VITESSE', 'COND'].includes(type)) ctx.light = true;
       sess = RC.buildSession(state, ctx, type, place, { readiness: r && r.level === 'moyen' ? 'moyen' : null });
     }
-    sess.notes = adapt.notes.concat(sess.notes);
+    const kineNotes = [];
+    P().injuries.filter(i => i.active !== false).forEach(i => {
+      if (i.restrictions) kineNotes.push(`⛔ ${RC.injLabel(i)} – interdit pour l’instant : ${i.restrictions}`);
+      if (i.advice) kineNotes.push(`🩺 ${RC.injLabel(i)} – consignes : ${i.advice}`);
+    });
+    sess.notes = kineNotes.concat(adapt.notes, sess.notes);
     sess.date = date; sess.readiness = r;
     const log = findLog(date, type);
     ui.session = sess; ui.sessionLog = log ? JSON.parse(JSON.stringify(log)) : null;
+    if (!['session', 'debrief'].includes(ui.tab)) ui.back = ui.tab;
     ui.tab = 'session'; ui.open = {};
     render(); window.scrollTo(0, 0);
   }
@@ -777,7 +1018,7 @@
     const ph = RC.PHASES[s.phase];
     let lastBlock = '';
     const items = s.items.map((it, idx) => {
-      const e = EXO[it.id] || { name: it.name, desc: 'Exercice du programme importé, non reconnu dans la bibliothèque : l’application ne peut pas vérifier sa compatibilité avec vos blessures.', cues: [], safety: 'Suivez les consignes de votre préparateur physique.' };
+      const e = EXO[it.id] || (it.kine ? { name: it.name, desc: it.note || 'Exercice donné par ton kiné ou ton médecin. Suis ses consignes : la douleur doit rester supportable (≤ 3/10).', cues: [], safety: 'Arrête et parles-en à ton kiné si la douleur augmente nettement.' } : null) || { name: it.name, desc: 'Exercice du programme importé, non reconnu dans la bibliothèque : l’application ne peut pas vérifier sa compatibilité avec vos blessures.', cues: [], safety: 'Suivez les consignes de votre préparateur physique.' };
       const head = it.block !== lastBlock ? `<h3 class="block">${h(it.block)}</h3>` : '';
       lastBlock = it.block;
       const lu = RC.lastUsed(state, it.id);
@@ -841,8 +1082,11 @@
       if (ex.rpe >= 10) a *= 0.95; else if (ex.rpe >= 9) a *= 0.975; else if (ex.rpe <= 6) a *= 1.025;
       state.adjust[e.rm] = Math.min(1.15, Math.max(0.85, a));
     });
+    // Exos du kiné cochés pendant la séance : comptés comme faits ce jour-là.
+    const kineDone = s.items.filter((it, idx) => it.kine && exercises[idx].done).map(it => it.id);
+    if (kineDone.length) { state.rehabDone = state.rehabDone || {}; state.rehabDone[s.date] = [...new Set((state.rehabDone[s.date] || []).concat(kineDone))]; }
     afterDebrief(log);
-    ui.tab = 'today'; render(); window.scrollTo(0, 0);
+    ui.tab = ui.back || 'today'; ui.back = null; render(); window.scrollTo(0, 0);
   }
 
   /* ================= BILAN DE SÉANCE ================= */
@@ -913,6 +1157,7 @@
 
   function openDebrief(date, type) {
     ui.debrief = { date, type };
+    if (!['session', 'debrief'].includes(ui.tab)) ui.back = ui.tab;
     ui.tab = 'debrief';
     render(); window.scrollTo(0, 0);
   }
@@ -936,7 +1181,7 @@
     const log = Object.assign({ key: logKey(date, type), date, type }, readDebrief());
     state.logs = state.logs.filter(l => l.key !== log.key).concat(log);
     afterDebrief(log);
-    ui.tab = 'today'; render(); window.scrollTo(0, 0);
+    ui.tab = ui.back || 'today'; ui.back = null; render(); window.scrollTo(0, 0);
   }
 
   /* ================= JOURNAL ALIMENTAIRE ================= */
@@ -1056,13 +1301,12 @@
       : `Charge des 7 derniers jours : ${tl.ratio.toFixed(2).replace('.', ',')} × ta charge habituelle. ` + { pic: 'Hausse trop rapide : les séances perso sont allégées.', hausse: 'Hausse marquée : surveille ta fatigue et tes douleurs.', baisse: 'Charge en baisse : normal en semaine allégée ou de reprise.', ok: 'Progression maîtrisée.' }[tl.level];
     const feelIcon = f => (FEELS.find(x => x[0] === Number(f)) || [])[1] || '';
     const painTxt = l => { const n = (l.pains || []).length + Object.values(l.pain || {}).filter(v => v >= 4).length; return n ? ' · douleur' + (n > 1 ? 's' : '') : ''; };
-    return `<header class="top"><h1>Suivi</h1></header>
+    return `${progTabs()}<header class="top"><h1>Suivi</h1></header>
       <div class="card"><h2>Assiduité (4 semaines)</h2><div class="adh">${weeks.length ? '' : '<p class="muted small">Disponible après votre première semaine.</p>'}${weeks.map(w => `<div><b>${w.done}/${w.planned}</b><span class="small muted">sem. du ${D.parse(w.mon).getDate()}/${D.parse(w.mon).getMonth() + 1}</span></div>`).join('')}</div></div>
       <div class="card"><h2>Charge d’entraînement</h2>
         <div class="bars wk">${tl.weeks.map(w => `<div class="bar"><div class="ok" style="height:${Math.round(100 * w.load / maxW)}%"></div><span>${w.load}</span></div>`).join('')}</div>
         <p class="small">${tlTxt}</p>
         <p class="hint">Charge = effort ressenti (1-10) × durée en minutes, pour les séances perso, les entraînements d’équipe et les matchs. Une hausse de plus de 50 % en une semaine augmente le risque de blessure.</p></div>
-      <div class="card"><h2>Forme (14 jours)</h2><div class="bars">${bars.join('')}</div></div>
       <div class="card"><h2>Charges maximales estimées</h2><ul class="list">${lifts.map(([k, l]) => `<li><span>${l}</span><b>${RC.currentMax(state, k) || '—'} kg</b></li>`).join('')}</ul>
         <p class="hint">Calcul à partir de vos séries des 6 dernières semaines (formule d'Epley) et de l'effort ressenti (RPE).</p></div>
       <div class="card"><h2>Tests physiques</h2>
@@ -1095,7 +1339,7 @@
       ${sec('Calendrier', 8, `<ul class="list">${p.matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map(m => `<li class="${m.date < D.today() ? 'muted' : ''}"><span>${h(D.nice(m.date, { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${h(matchLabel(m))}</span></li>`).join('') || '<li class="muted">Aucun match</li>'}</ul>`)}
       ${teamCard()}
       ${sec('Programme importé', 'program', programSummary())}
-      ${sec('Blessures', 'injuries', `<ul class="list">${p.injuries.map(i => `<li><span>${h(RC.injLabel(i))}<br><span class="small muted">${h(RC.STAGE[i.stage].label)} · douleur ${h(i.pain)}/10${i.active === false ? ' · guérie' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul>`)}
+      ${`<div class="card"><div class="row between"><h2>Blessures</h2><button class="link" data-action="tab" data-tab="health">Gérer dans Santé</button></div>`}${`<ul class="list">${p.injuries.map(i => `<li><span>${h(RC.injLabel(i))}<br><span class="small muted">${h(RC.STAGE[i.stage].label)} · douleur ${h(i.pain)}/10${i.active === false ? ' · guérie' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul></div>`}
       ${sec('Sommeil', 'recovery', `<ul class="tips">${sl.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
       ${sec('Alimentation', 'recovery', `<p>Score : <b>${n.score}/${RC.NUTRI_Q.length}</b></p><ul class="tips"><li>${h(n.protein)}</li>${n.tips.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
       ${sec('Expérience & charges', 5, maxesFacts())}
@@ -1171,7 +1415,7 @@
   function softRender() {
     const a = document.activeElement;
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && app.contains(a)) return;
-    if (['session', 'debrief', 'food'].includes(ui.tab) || ui.editing) return;
+    if (['session', 'debrief', 'food', 'checkup', 'injury'].includes(ui.tab) || ui.editing) return;
     render();
   }
 
@@ -1339,7 +1583,7 @@
   }
 
   function renderTeam() {
-    if (!state.team) return `<header class="top"><h1>Équipe</h1></header>${teamCard()}`;
+    if (!state.team) return `${progTabs()}<header class="top"><h1>Équipe</h1></header>${teamCard()}`;
     const t = state.team, src = P().program.source;
     const docs = myTeamDocs(), notes = myNotes();
     const docItem = d => {
@@ -1357,7 +1601,7 @@
           ${d.file_path ? `<button class="btn small secondary" data-action="doc-file" data-path="${h(d.file_path)}" data-name="${h(d.file_name || '')}">📎 ${h(d.file_name || 'Fichier')}</button>` : ''}
           ${d.kind === 'program' ? (following ? '<button class="btn small danger" data-action="doc-unfollow">Ne plus suivre</button>' : `<button class="btn small" data-action="doc-follow" data-id="${d.id}">Suivre</button>`) : ''}</div></li>`;
     };
-    return `<header class="top"><h1>${h(t.name)}</h1><p class="muted small">${t.club ? h(t.club) + ' · ' : ''}${t.coachName ? 'Préparateur : ' + h(t.coachName) : 'Équipe'}</p></header>
+    return `${progTabs()}<header class="top"><h1>${h(t.name)}</h1><p class="muted small">${t.club ? h(t.club) + ' · ' : ''}${t.coachName ? 'Préparateur : ' + h(t.coachName) : 'Équipe'}</p></header>
       <div class="card"><h2>💬 Conseils de ton préparateur</h2>
         ${t.share ? '' : '<p class="small muted">Pour recevoir des conseils personnels, autorise ton préparateur à voir ta progression (Profil → Mon équipe).</p>'}
         <ul class="list">${notes.map(n => `<li class="col ${n.read_at ? '' : 'unread'}"><p>${h(n.body).replace(/\n/g, '<br>')}</p><span class="small muted">${h(fmtDateTime(n.created_at))}</span></li>`).join('') || '<li class="muted">Aucun conseil pour le moment.</li>'}</ul>
@@ -1772,8 +2016,12 @@
     else if (ui.tab === 'session') html = renderSession();
     else if (ui.tab === 'debrief') html = renderDebrief();
     else if (ui.tab === 'food') html = renderFood();
+    else if (ui.tab === 'health') html = renderHealth();
+    else if (ui.tab === 'injury') html = renderInjury();
+    else if (ui.tab === 'nutrition') html = renderNutrition();
+    else if (ui.tab === 'checkup') html = renderCheckup();
     app.innerHTML = html;
-    nav(true);
+    nav(ui.tab !== 'checkup');
   }
 
   function nav(show) {
@@ -1782,15 +2030,16 @@
     if (!show) return;
     const tabs = role() === 'coach'
       ? [['c-team', '👥', 'Équipe'], ['c-docs', '📚', 'Documents'], ['c-profile', '👤', 'Profil']]
-      : [['today', '🏠', 'Aujourd\'hui'], ['week', '📅', 'Semaine'], ['track', '📈', 'Suivi']].concat(state.team ? [['team', '👥', 'Équipe']] : [], [['profile', '👤', 'Profil']]);
-    const parent = { 'c-player': 'c-team', 'c-doc': 'c-docs', library: 'profile' }[ui.tab] || ui.tab;
+      : [['today', '🏠', 'Accueil'], ['health', '🩹', 'Santé'], ['nutrition', '🍽️', 'Nutrition'], ['week', '🏋️', 'Programme'], ['profile', '👤', 'Profil']];
+    const parent = { 'c-player': 'c-team', 'c-doc': 'c-docs', library: 'profile', track: 'week', team: 'week', injury: 'health', food: 'nutrition' }[ui.tab] || ui.tab;
     const unread = role() !== 'coach' && myNotes().some(x => !x.read_at);
-    n.innerHTML = tabs.map(([t, i, l]) => `<button data-tab="${t}" class="${t === parent ? 'on' : ''}"><span>${i}</span>${l}${t === 'team' && unread ? '<i class="ndot"></i>' : ''}</button>`).join('');
+    n.innerHTML = tabs.map(([t, i, l]) => `<button data-tab="${t}" class="${t === parent ? 'on' : ''}" ${t === parent ? 'aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${l}${(t === 'team' || (t === 'week' && role() !== 'coach')) && unread ? '<i class="ndot" aria-label="message non lu"></i>' : ''}</button>`).join('');
   }
 
   /* ================= ÉVÉNEMENTS ================= */
   document.addEventListener('input', ev => {
     const t = ev.target, p = P();
+    if (t.type === 'range') { const o = t.parentNode.querySelector('output'); if (o) o.textContent = t.value + '/10'; }
     if (t.dataset.f) { p[t.dataset.f] = t.type === 'checkbox' ? t.checked : (t.type === 'number' ? (t.value === '' ? '' : Number(t.value)) : t.value); save(); if (t.tagName === 'SELECT' || t.type === 'checkbox') render(); }
     else if (t.dataset.max) { p.maxes[t.dataset.max] = t.value === '' ? '' : Number(t.value); save(); }
     else if (t.dataset.fem) { p.female[t.dataset.fem] = t.checked; save(); }
@@ -1799,6 +2048,16 @@
     else if (t.dataset.pos) { p.positions[Number(t.dataset.pos)] = t.value; save(); render(); }
     else if (t.dataset.day) { const d = p.week[Number(t.dataset.day)]; d[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; save(); }
     else if (t.dataset.inj) { const inj = p.injuries.find(i => i.id === t.dataset.inj); inj[t.dataset.k] = t.type === 'number' ? Number(t.value) : t.value; save(); }
+    else if (t.dataset.injPain) { const inj = injById(t.dataset.injPain); if (inj) { inj.pain = Number(t.value); save(); } }
+    else if (t.dataset.injd) { const inj = injById(ui.injId); if (inj) { inj.diag = inj.diag || {}; inj.diag[t.dataset.injd] = t.value; if (t.dataset.injd === 'text' && !inj.diag.date) inj.diag.date = D.today(); save(); } }
+    else if (t.dataset.cu) { const c = ui.cu[t.dataset.cu] = ui.cu[t.dataset.cu] || {}; c[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; }
+    else if (t.dataset.rdone) {
+      const today = D.today(); state.rehabDone = state.rehabDone || {};
+      const l = state.rehabDone[today] = (state.rehabDone[today] || []).filter(k => k !== t.dataset.rdone);
+      if (t.checked) l.push(t.dataset.rdone);
+      Object.keys(state.rehabDone).forEach(d => { if (d < D.add(today, -60)) delete state.rehabDone[d]; });
+      save();
+    }
     else if (t.dataset.meal) onMealInput(t);
     else if (t.dataset.pz) { const d = t.closest('.pz'); d.classList.toggle('on', t.checked); d.querySelector('.pdetail').hidden = !t.checked; }
     else if (t.dataset.ciF) { ui.ci[t.dataset.ciF] = Number(t.value); }
@@ -1812,6 +2071,16 @@
     ev.preventDefault(); authAction(f.dataset.form);
   });
   document.addEventListener('change', ev => {
+    const ct = ev.target;
+    if (ct.dataset.inj && ['stage', 'advice', 'restrictions'].includes(ct.dataset.k)) {
+      const inj = injById(ct.dataset.inj);
+      if (inj && ui.tab === 'injury') {
+        injHistory(inj, ct.dataset.k === 'stage' ? 'Stade : ' + RC.STAGE[inj.stage].label : (ct.dataset.k === 'advice' ? 'Consignes : ' : 'Interdit : ') + (ct.value || '(effacé)'));
+        save(); if (ct.dataset.k === 'stage') render();
+      }
+      return;
+    }
+    if (ct.dataset.injd === 'text' && ct.value.trim()) { const inj = injById(ui.injId); if (inj) { injHistory(inj, `Diagnostic (${whoLabel(inj.diag.by || 'medecin')}) : ${ct.value.trim()}`); save(); } return; }
     if (ev.target.id === 'share-toggle') { setShareChoice(ev.target.checked); return; }
     if (ev.target.id === 'team-share') { setTeamShare(ev.target.checked); return; }
     if (ev.target.id === 'd-txt') {
@@ -1854,7 +2123,7 @@
     const p = P();
     if (a.startsWith('c-')) { coachAction(a, b); return; }
     switch (a) {
-      case 'tab': ui.tab = b.dataset.tab; ui.editCi = false; render(); window.scrollTo(0, 0); if (ui.tab === 'team') refreshTeam(); break;
+      case 'tab': ui.tab = b.dataset.tab; ui.editCi = false; ui.injFrom = null; ui.kxOpen = false; render(); window.scrollTo(0, 0); if (ui.tab === 'team') refreshTeam(); break;
       case 'pick-role': ui.pickRole = true; render(); window.scrollTo(0, 0); break;
       case 'role-back': ui.pickRole = false; render(); break;
       case 'set-role': setRole(b.dataset.role); break;
@@ -1885,21 +2154,52 @@
       case 'del-match': p.matches = p.matches.filter(m => m.id !== b.dataset.id); save(); render(); break;
       case 'nutri': p.nutrition[b.dataset.id] = b.dataset.v === '1'; save(); render(); break;
       case 'add-inj': {
-        const zone = document.getElementById('i-zone').value;
-        p.injuries.push({ id: uid(), zone, side: document.getElementById('i-side').value, type: document.getElementById('i-type').value, stage: document.getElementById('i-stage').value, pain: Number(document.getElementById('i-pain').value) || 0, note: document.getElementById('i-note').value, since: D.today(), active: true });
-        save(); render(); break;
+        const zone = document.getElementById('i-zone').value, note = document.getElementById('i-note');
+        const ni = { id: uid(), zone, side: document.getElementById('i-side').value, type: document.getElementById('i-type').value, stage: document.getElementById('i-stage').value, pain: Number(document.getElementById('i-pain').value) || 0, note: note ? note.value : '', since: D.today(), active: true, history: [{ date: D.today(), text: 'Blessure signalée' }] };
+        p.injuries.push(ni);
+        if (ui.ci && ui.tab === 'checkup') ui.ci.pain[ni.id] = ni.pain;
+        save(); render(); toast('Blessure ajoutée ✓ Ton programme est adapté.'); break;
       }
-      case 'toggle-inj': { const i = p.injuries.find(x => x.id === b.dataset.id); i.active = i.active === false; save(); render(); break; }
-      case 'del-inj': if (confirm('Supprimer cette blessure ?')) { p.injuries = p.injuries.filter(x => x.id !== b.dataset.id); save(); render(); } break;
+      case 'open-checkup': openCheckup(); break;
+      case 'resume-checkup': ui.injFrom = null; RC.activeInjuries(p).forEach(i => { if (ui.ci.pain[i.id] == null) ui.ci.pain[i.id] = Number(i.pain) || 0; }); ui.tab = 'checkup'; render(); window.scrollTo(0, 0); break;
+      case 'close-checkup': ui.cu = {}; ui.tab = ui.back && ui.back !== 'checkup' ? ui.back : 'today'; ui.back = null; render(); window.scrollTo(0, 0); break;
+      case 'save-checkup': saveCheckup(); break;
+      case 'open-inj': {
+        ui.injFrom = ui.tab === 'checkup' ? 'checkup' : null;
+        ui.injId = b.dataset.id; ui.kxOpen = false; ui.tab = 'injury'; render(); window.scrollTo(0, 0); break;
+      }
+      case 'add-appt': {
+        const date = document.getElementById('ap-date').value; if (!date) return toast('Choisis une date.');
+        if (date < D.today()) return toast('La date est déjà passée.');
+        const ij = document.getElementById('ap-inj');
+        appts().push({ id: uid(), date, time: document.getElementById('ap-time').value, who: document.getElementById('ap-who').value, injId: ij ? ij.value : '', note: document.getElementById('ap-note').value.trim() });
+        const inj = ij && injById(ij.value); if (inj) injHistory(inj, 'RDV prévu : ' + apptLabel(appts()[appts().length - 1]));
+        save(); render(); toast('Rendez-vous ajouté ✓'); break;
+      }
+      case 'del-appt': {
+        const a = appts().find(x => x.id === b.dataset.id); if (!a) break;
+        P().appts = appts().filter(x => x !== a); save(); render();
+        toastUndo('Rendez-vous supprimé', () => { appts().push(a); save(); render(); }); break;
+      }
+      case 'add-kx': {
+        const inj = injById(b.dataset.id), name = document.getElementById('kx-name').value.trim();
+        if (!name) return toast('Indique le nom de l’exercice.');
+        inj.exos = inj.exos || [];
+        inj.exos.push({ id: uid(), name, dose: document.getElementById('kx-dose').value.trim(), freq: document.getElementById('kx-freq').value, note: document.getElementById('kx-note').value.trim() });
+        injHistory(inj, 'Exercice du kiné ajouté : ' + name);
+        ui.kxOpen = true; save(); render(); document.getElementById('kx-name').focus(); toast('Exercice ajouté ✓ Il est intégré à tes séances.'); break;
+      }
+      case 'del-kx': {
+        const inj = injById(b.dataset.inj), x = (inj.exos || []).find(e => e.id === b.dataset.id); if (!x) break;
+        inj.exos = inj.exos.filter(e => e !== x); save(); render();
+        toastUndo('Exercice supprimé', () => { inj.exos.push(x); save(); render(); }); break;
+      }
+      case 'toggle-inj': { const i = p.injuries.find(x => x.id === b.dataset.id); i.active = i.active === false; injHistory(i, i.active ? 'Blessure revenue' : 'Guérie'); save(); render(); toast(i.active ? 'Blessure réactivée' : 'Guérie 💪 Le programme redevient complet.'); break; }
+      case 'del-inj': if (confirm('Supprimer cette blessure et tout son suivi ?')) { p.injuries = p.injuries.filter(x => x.id !== b.dataset.id); if (ui.tab === 'injury') ui.tab = 'health'; save(); render(); } break;
       case 'ci': ui.ci[b.dataset.k] = Number(b.dataset.v); b.parentNode.querySelectorAll('.dot').forEach(d => d.classList.toggle('on', d === b)); break;
-      case 'save-ci': {
-        state.wellness[D.today()] = ui.ci;
-        Object.keys(ui.ci.pain || {}).forEach(id => { const inj = p.injuries.find(i => i.id === id); if (inj) inj.pain = ui.ci.pain[id]; });
-        ui.editCi = false; save(); render(); break;
-      }
-      case 'edit-ci': ui.editCi = true; render(); break;
+      case 'edit-ci': openCheckup(); break;
       case 'open-session': openSession(b.dataset.date, b.dataset.type); break;
-      case 'back': ui.tab = 'today'; render(); break;
+      case 'back': ui.tab = ui.back || 'today'; ui.back = null; render(); window.scrollTo(0, 0); break;
       case 'toggle-exo': ui.open[b.dataset.i] = !ui.open[b.dataset.i]; keepInputs(() => render()); break;
       case 'save-session': saveSession(); break;
       case 'open-debrief': openDebrief(b.dataset.date, b.dataset.type); break;
@@ -1907,13 +2207,13 @@
       case 'change-pass': ui.auth = 'reset'; ui.authMsg = ''; render(); window.scrollTo(0, 0); break;
       case 'logout': logout(); break;
       case 'delete-account': deleteAccount(); break;
-      case 'open-food': ui.foodDate = b.dataset.date || D.today(); ui.tab = 'food'; render(); window.scrollTo(0, 0); break;
+      case 'open-food': ui.foodDate = b.dataset.date || D.today(); ui.back = ui.tab; ui.tab = 'food'; render(); window.scrollTo(0, 0); break;
       case 'food-day': { const d = D.add(ui.foodDate || D.today(), Number(b.dataset.d)); if (d > D.today()) break; ui.foodDate = d; render(); break; }
       case 'save-debrief': saveDebrief(); break;
       case 'flag-to-inj': {
         const f = RC.activeInjuries(p).find(x => x.id === b.dataset.id); if (!f) break;
-        p.injuries.push({ id: uid(), zone: f.zone, side: f.side, type: 'Douleur non diagnostiquée', stage: f.stage, pain: f.pain, note: 'Signalée dans un bilan le ' + f.since, since: f.since, active: true });
-        save(); render(); toast('Blessure ajoutée. Mets à jour le stade dans le Profil après l’avis médical.'); break;
+        p.injuries.push({ id: uid(), zone: f.zone, side: f.side, type: 'Douleur non diagnostiquée', stage: f.stage, pain: f.pain, note: 'Signalée dans un bilan le ' + f.since, since: f.since, active: true, history: [{ date: D.today(), text: 'Déclarée à partir d’une douleur signalée le ' + f.since }] });
+        save(); render(); toast('Blessure ajoutée. Mets-la à jour dans Santé après l’avis médical.'); break;
       }
       case 'wk': ui.weekOffset += Number(b.dataset.d); render(); break;
       case 'add-test': {
