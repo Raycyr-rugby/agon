@@ -339,3 +339,11 @@ details.card.sub-card { padding: 8px 14px; box-shadow: none; background: var(--c
 .toast .link { color: #0b5394; min-height: 0; padding: 0; }
 /* Champs de texte libre (consignes, notes) : police normale ; la police à chasse fixe reste pour le programme importé. */
 textarea[data-cu], textarea[data-inj], .meal textarea { font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.row.nowrap { flex-wrap: nowrap; margin: 0; } .row.nowrap > * { flex: 0 0 auto; }
+.card.cta.warn { border-color: var(--warn); background: linear-gradient(135deg, #3d2a08, #0c2640 75%); }
+.skip { display: block; width: 100%; margin-top: 10px; }
+.ask { background: var(--card2); border: 1.5px solid var(--sky); border-radius: 12px; padding: 12px; margin: 8px 0; }
+.choice { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; margin: 8px 0 0; padding: 12px; min-height: 44px; border-radius: 12px; background: var(--card); border: 1.5px solid #3a6489; color: var(--text); font: inherit; cursor: pointer; }
+.choice:hover, .choice:focus-visible { border-color: var(--accent); }
+.choice .small { color: var(--muted); }
+.found { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--card2); border: 1.5px solid var(--ok); }

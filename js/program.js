@@ -273,8 +273,7 @@
       add('landing_drill', '3 × 5 réceptions', 'Prévention du ligament croisé : travail de réception conseillé chez les joueuses.');
     // Soins des blessures : 3 exercices clés par blessure.
     RC.activeInjuries(profile).forEach(inj => {
-      const kine = RC.kineItems(inj);
-      if (kine.length) { kine.forEach(it => items.push(it)); return; }
+      if (RC.hasKine(inj)) { RC.kineItems(inj).forEach(it => items.push(it)); return; }
       (((RC.REHAB[inj.zone] || {})[inj.stage]) || []).slice(0, 3).forEach(([id, text]) => {
         if (items.some(i => i.id === id)) return;
         items.push({ block: 'Soins : ' + RC.injLabel(inj), id, rx: { text }, rehab: true });

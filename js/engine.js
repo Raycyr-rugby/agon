@@ -200,11 +200,34 @@
 
   // Exercices du kiné ou du médecin pour une blessure, au format d'un exercice de séance.
   const FREQ = { jour: 'tous les jours', seance: 'à chaque séance', '2': '2 × par semaine', '3': '3 × par semaine', '4': '4 × par semaine', '5': '5 × par semaine' };
+  // Le joueur choisit pour chaque blessure : exos intégrés aux séances (par défaut) ou mini-programme à part.
+  const hasKine = inj => (inj.exos || []).some(x => x.name);
   function kineItems(inj) {
+    if (inj.exoMode === 'apart') return [];
     return (inj.exos || []).filter(x => x.name).map(x => ({
       block: 'Soins (kiné) : ' + injLabel(inj), id: 'kine_' + x.id, name: x.name, kine: true, rehab: true, note: x.note || '',
       rx: { text: [x.dose, FREQ[x.freq]].filter(Boolean).join(' · ') || 'Selon les consignes du kiné' },
     }));
+  }
+
+  // Notes libres prises chez le kiné → exercices. Une ligne = un exercice s'il y a un dosage (3x12, 3 × 30 s)
+  // ou une fréquence (tous les jours, 3 fois par semaine, à chaque séance). Les autres lignes restent des notes.
+  function parseKineNotes(text) {
+    const out = [];
+    String(text || '').split(/\n|;|•/).forEach(raw => {
+      let line = raw.replace(/^\s*([-*–·]|\d+[.)])\s*/, '').trim();
+      if (!line) return;
+      let dose = '', freq = '';
+      const d = line.match(/(\d+)\s*(?:séries?\s*(?:de)?\s*)?[x×*]\s*(\d+(?:\s*-\s*\d+)?)\s*(s\b|sec\w*|secondes?|min\w*|rép\w*|reps?|m\b)?/i);
+      if (d) { const u = (d[3] || '').toLowerCase(); dose = `${d[1]} × ${d[2].replace(/\s/g, '')}${/^(s|sec)/.test(u) ? ' s' : /^min/.test(u) ? ' min' : /^m$/.test(u) ? ' m' : ''}`; line = line.replace(d[0], ' '); }
+      const f = line.match(/(tous les jours|chaque jour|quotidien\w*|1\s*(?:x|fois)\s*par\s*jour|matin et soir|2\s*(?:x|fois)\s*par\s*jour)|([2-5])\s*(?:x|fois)\s*(?:par|\/|une|la)?\s*sem\w*|(à|a) chaque (séance|entraînement|entrainement)/i);
+      if (f) { freq = f[1] ? 'jour' : f[2] ? f[2] : 'seance'; line = line.replace(f[0], ' '); }
+      if (!dose && !freq) return;
+      const name = line.replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s:,.\-–]+|[\s:,.\-–]+$/g, '').trim();
+      if (name.length < 3) return;
+      out.push({ name: name.charAt(0).toUpperCase() + name.slice(1), dose, freq: freq || 'jour' });
+    });
+    return out;
   }
 
   function injLabel(inj) {
@@ -501,8 +524,12 @@
     if (type !== 'PRIMER') {
       activeInjuries(profile).forEach(inj => {
         // Exercices donnés par le kiné : ils remplacent le protocole automatique (l'avis du soignant passe avant).
-        const kine = kineItems(inj);
-        if (kine.length) { rehabZones.add(inj.zone); kine.forEach(it => rehab.push(it)); return; }
+        if (hasKine(inj)) {
+          rehabZones.add(inj.zone);
+          if (inj.exoMode === 'apart') notes.push('Exos du kiné pour ' + injLabel(inj) + ' : à faire à part (liste de l’accueil ou onglet Santé).');
+          else kineItems(inj).forEach(it => rehab.push(it));
+          return;
+        }
         const full = ((REHAB[inj.zone] || {})[inj.stage]) || [];
         // Séance de soins ou de récupération : protocole complet. Autres séances : 3 exercices clés.
         const list = type === 'PREV' || type === 'RECUP' ? full : full.slice(0, 3);
@@ -795,6 +822,6 @@
   Object.assign(RC, {
     ZONES, ZONE, INJURY_TYPES, STAGES, STAGE, LEVELS, LEVEL_MIGRATION, POSITIONS, POSITION, TESTS, PHASES, TYPES, NUTRI_Q,
     emphasis, currentMax, lastUsed, epley, allowedLoads, activeInjuries, injLabel, weekContext,
-    planWeek, buildSession, readiness, painFlags, painReports, sessionLoad, trainingLoad, nutritionAdvice, sleepAdvice, REHAB, FREQ, kineItems, injuryConflict, scoreDay, equipSet, canUse,
+    planWeek, buildSession, readiness, painFlags, painReports, sessionLoad, trainingLoad, nutritionAdvice, sleepAdvice, REHAB, FREQ, kineItems, hasKine, parseKineNotes, injuryConflict, scoreDay, equipSet, canUse,
   });
 })();

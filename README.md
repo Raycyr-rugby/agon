@@ -33,10 +33,12 @@ Ouvrir ensuite http://localhost:8765.
 
 ## Navigation et check-up rapide
 - Barre du bas (joueur) : **Accueil**, **Santé**, **Nutrition**, **Programme** (Semaine / Suivi / Équipe), **Profil**. L'accueil résume et renvoie vers chaque page.
-- **Check-up rapide** (bouton sur l'accueil et dans Santé) : sommeil, forme, douleur de chaque blessure, « Du nouveau ? » (stade, diagnostic, consignes, guérie), nouvelle douleur, rendez-vous, exos du kiné du jour.
+- **Check-up rapide** : proposé automatiquement à la première ouverture du jour (une fois par jour, bouton « Passer pour aujourd'hui »). Les jours de séance, s'il n'est pas fait, une carte d'avertissement reste sur l'accueil. Contenu : sommeil, forme, douleur de chaque blessure, « Du nouveau ? » (stade, diagnostic, consignes, guérie), nouvelle douleur, rendez-vous, exos du kiné du jour.
 - **Fiche blessure** (Santé) : stade, douleur, diagnostic (quoi, par qui, quand), consignes, interdits, exos du kiné, rendez-vous, historique.
-- **Exos du kiné** : nom, dosage, fréquence (tous les jours, à chaque séance, 2 à 5 × par semaine). Ils remplacent le protocole automatique dans le bloc « Soins » des séances ; ceux à faire tous les jours ou x fois par semaine sont aussi en liste à cocher sur l'accueil. Les consignes et interdits s'affichent en haut de chaque séance.
-- Données rangées dans le profil (`injuries[].diag/advice/restrictions/exos/history`, `appts`) et `state.rehabDone` : pas de changement de la base Supabase.
+- **Notes du soignant** : prise de notes libre ; l'app repère les exercices (une ligne avec un dosage « 3x12 », « 3x30s » ou une fréquence « tous les jours », « 3 fois par semaine », « à chaque séance ») et propose de les ajouter (`RC.parseKineNotes`).
+- **Exos du kiné** : nom, dosage, fréquence. Après l'ajout, le joueur choisit : **dans mes séances** (ils remplacent le protocole automatique dans le bloc « Soins » des séances ; ceux à faire tous les jours ou x fois par semaine sont aussi en liste à cocher sur l'accueil) ou **mini-programme à part** (liste à cocher chaque jour, hors séances). Les notes et interdits s'affichent en haut de chaque séance.
+- **RDV** : bouton « 📲 Agenda » qui crée un fichier .ics (rappel 2 h avant) que le téléphone ajoute à son calendrier.
+- Données rangées dans le profil (`injuries[].diag/advice/restrictions/exos/exoMode/history`, `appts`), `state.rehabDone` et `state.cuPrompted` : pas de changement de la base Supabase.
 - Ergonomie : heuristiques de Nielsen, zones à toucher ≥ 44 px, 5 onglets maximum, focus clavier visible, suppression annulable.
 
 ## Bilans de séance

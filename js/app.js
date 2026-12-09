@@ -65,11 +65,12 @@
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
   }
   // Message avec bouton « Annuler » : on peut revenir sur une suppression (pas de fenêtre de confirmation).
-  function toastUndo(msg, undo) {
+  function toastUndo(msg, undo) { toastAction(msg, 'Annuler', undo); }
+  function toastAction(msg, label, fn) {
     document.querySelectorAll('.toast').forEach(x => x.remove());
     const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status');
-    t.innerHTML = `<span>${msg}</span> <button class="link">Annuler</button>`;
-    t.querySelector('button').onclick = () => { t.remove(); undo(); };
+    t.innerHTML = `<span>${msg}</span> <button class="link">${label}</button>`;
+    t.querySelector('button').onclick = () => { t.remove(); fn(); };
     document.body.appendChild(t); setTimeout(() => t.remove(), 5000);
   }
 
@@ -715,15 +716,49 @@
   function injHistory(inj, text) { inj.history = inj.history || []; inj.history.push({ date: D.today(), text }); }
   const doneOn = date => ((state.rehabDone || {})[date] || []);
 
+  // Ajoute à la fiche les exercices trouvés dans les notes (sans doublon de nom). Renvoie le nombre ajouté.
+  function addFoundExos(inj, found) {
+    inj.exos = inj.exos || [];
+    const norm = t => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+    let n = 0;
+    found.forEach(f => {
+      if (inj.exos.some(x => norm(x.name) === norm(f.name))) return;
+      inj.exos.push({ id: uid(), name: f.name, dose: f.dose, freq: inj.exoMode === 'apart' && f.freq === 'seance' ? 'jour' : f.freq, note: '', fromNotes: true }); n++;
+    });
+    if (n) injHistory(inj, n + ' exercice' + (n > 1 ? 's' : '') + ' repéré' + (n > 1 ? 's' : '') + ' dans les notes');
+    return n;
+  }
+
+  // Fichier agenda (.ics) : le téléphone propose d'ajouter le RDV à son calendrier (rappel 2 h avant).
+  function downloadIcs(a) {
+    const inj = a.injId && injById(a.injId);
+    const esc = t => String(t || '').replace(/[\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+    const p2 = n => String(n).padStart(2, '0');
+    const d = a.date.replace(/-/g, '');
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    let when;
+    if (a.time) {
+      const end = new Date(`${a.date}T${a.time}:00`); end.setHours(end.getHours() + 1);
+      when = `DTSTART:${d}T${a.time.replace(':', '')}00\r\nDTEND:${end.getFullYear()}${p2(end.getMonth() + 1)}${p2(end.getDate())}T${p2(end.getHours())}${p2(end.getMinutes())}00`;
+    } else when = `DTSTART;VALUE=DATE:${d}\r\nDTEND;VALUE=DATE:${D.add(a.date, 1).replace(/-/g, '')}`;
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Agon//FR', 'BEGIN:VEVENT', `UID:${a.id}@agon`, `DTSTAMP:${stamp}`, when,
+      `SUMMARY:${esc('RDV ' + whoLabel(a.who) + (inj ? ' – ' + RC.injLabel(inj) : ''))}`, a.note ? `DESCRIPTION:${esc(a.note)}` : '',
+      'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Rendez-vous', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = `rdv-${a.who}-${a.date}.ics`;
+    document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    a.inCal = true; save();
+  }
+
   // Exos du kiné à faire ce jour-là (hors « à chaque séance », déjà intégrés aux séances).
   function kineTodo(date) {
     const mon = D.monday(date), out = [];
     declared().forEach(inj => (inj.exos || []).forEach(x => {
-      if (!x.name || x.freq === 'seance') return;
+      if (!x.name || (x.freq === 'seance' && inj.exoMode !== 'apart')) return;
       const key = 'kine_' + x.id, done = doneOn(date).includes(key);
       let week = 0;
       for (let k = 0; k < 7; k++) { const d = D.add(mon, k); if (doneOn(d).includes(key)) week++; }
-      if (x.freq !== 'jour' && !done && week >= Number(x.freq)) return; // quota de la semaine atteint
+      if (!['jour', 'seance'].includes(x.freq) && !done && week >= Number(x.freq)) return; // quota de la semaine atteint
       out.push({ inj, x, key, done, week });
     }));
     return out;
@@ -732,12 +767,21 @@
     const list = kineTodo(date);
     if (!list.length) return '';
     return `<ul class="checklist">${list.map(({ inj, x, key, done, week }) => `<li><label class="inline"><input type="checkbox" data-rdone="${key}" ${chk(done)}>
-      <span><b>${h(x.name)}</b>${x.dose ? ' · ' + h(x.dose) : ''}<br><span class="small muted">${h(RC.injLabel(inj))}${x.freq !== 'jour' ? ` · ${week}/${h(x.freq)} cette semaine` : ''}</span></span></label></li>`).join('')}</ul>`;
+      <span><b>${h(x.name)}</b>${x.dose ? ' · ' + h(x.dose) : ''}<br><span class="small muted">${h(RC.injLabel(inj))}${!['jour', 'seance'].includes(x.freq) ? ` · ${week}/${h(x.freq)} cette semaine` : ''}</span></span></label></li>`).join('')}</ul>`;
+  }
+
+  // Séance perso, entraînement d'équipe ou match prévu aujourd'hui (hors séances facultatives).
+  function hasSessionToday() {
+    const day = RC.planWeek(state, D.monday(D.today())).days[D.dow(D.today())];
+    return !!(day.match || day.team || day.sessions.some(x => !x.optional));
   }
 
   // Carte d'entrée du check-up (Accueil et Santé).
   function checkupCard() {
     const w = state.wellness[D.today()];
+    if (!w && hasSessionToday()) return `<section class="card cta warn" aria-labelledby="cu-title"><h2 id="cu-title">⚠️ Séance aujourd’hui : check-up pas encore fait</h2>
+      <p class="small">Sans check-up, ta séance n’est pas adaptée à ta forme ni à tes douleurs du jour. Une minute suffit.</p>
+      <button class="btn big" data-action="open-checkup">Check-up rapide</button></section>`;
     if (!w) return `<section class="card cta" aria-labelledby="cu-title"><h2 id="cu-title">Comment ça va aujourd’hui ?</h2>
       <p class="small">Sommeil, forme, blessures, rendez-vous : une minute pour que ta séance s’adapte à toi.</p>
       <button class="btn big" data-action="open-checkup">Check-up rapide</button></section>`;
@@ -782,7 +826,7 @@
 
   function apptList(list) {
     return `<ul class="list">${list.map(a => { const i = a.injId && injById(a.injId); return `<li><span><b>📅 ${h(apptLabel(a))}</b>${i ? `<br><span class="small muted">${h(RC.injLabel(i))}</span>` : ''}${a.note ? `<br><span class="small">${h(a.note)}</span>` : ''}</span>
-      <button class="icon" data-action="del-appt" data-id="${a.id}" aria-label="Supprimer ce rendez-vous">✕</button></li>`; }).join('') || '<li class="muted">Aucun rendez-vous prévu.</li>'}</ul>`;
+      <span class="row nowrap"><button class="btn small secondary" data-action="appt-ics" data-id="${a.id}">${a.inCal ? '📲 Agenda ✓' : '📲 Agenda'}</button><button class="icon" data-action="del-appt" data-id="${a.id}" aria-label="Supprimer ce rendez-vous">✕</button></span></li>`; }).join('') || '<li class="muted">Aucun rendez-vous prévu.</li>'}</ul>`;
   }
 
   function renderCheckup() {
@@ -795,11 +839,15 @@
           <label>Où en est la blessure ?<select data-cu="${i.id}" data-k="stage">${RC.STAGES.map(s => opt(s.id, s.label, cu.stage || i.stage)).join('')}</select></label>
           <label>Diagnostic <span class="muted small">(si tu en as eu un)</span><input data-cu="${i.id}" data-k="diag" value="${h(cu.diag != null ? cu.diag : (i.diag && i.diag.text) || '')}" placeholder="Ex. : entorse du ligament latéral, grade 2"></label>
           <label>Posé par<select data-cu="${i.id}" data-k="by">${WHO.map(([v, l]) => opt(v, l, cu.by || (i.diag && i.diag.by) || 'medecin')).join('')}</select></label>
-          <label>Consignes reçues<textarea rows="2" data-cu="${i.id}" data-k="advice" placeholder="Ex. : pas de course pendant 10 jours, glace 3 × par jour">${h(cu.advice != null ? cu.advice : i.advice || '')}</textarea></label>
+          <label>Ce que le médecin ou le kiné t’a dit <span class="muted small">(prends des notes, comme ça vient)</span><textarea rows="4" data-cu="${i.id}" data-k="advice" placeholder="Ex. :&#10;Pas de course pendant 10 jours&#10;Pont fessier 3x12 tous les jours&#10;Équilibre sur une jambe 3x30s, 4 fois par semaine">${h(cu.advice != null ? cu.advice : i.advice || '')}</textarea></label>
+          <p class="hint">L’app repère les exercices (une ligne avec un dosage comme « 3x12 » ou une fréquence) et les ajoute à la fiche.</p>
           <label class="inline"><input type="checkbox" data-cu="${i.id}" data-k="healed" ${chk(cu.healed)}><span>Elle est guérie</span></label>
           <button class="link" data-action="open-inj" data-id="${i.id}">Ajouter des exos du kiné ou voir la fiche complète →</button></details></div>`;
     };
-    return `<header class="top"><button class="link" data-action="close-checkup">← Annuler</button><h1>Check-up rapide</h1><p class="muted small">${h(D.nice(D.today()))} · environ 1 minute</p></header>
+    const sessDay = hasSessionToday();
+    return `<header class="top">${ui.cuAuto ? '' : '<button class="link" data-action="close-checkup">← Annuler</button>'}<h1>Check-up rapide</h1><p class="muted small">${h(D.nice(D.today()))} · environ 1 minute</p></header>
+      ${ui.cuAuto ? `<div class="card ${sessDay ? 'warn' : 'info'} small">${sessDay ? '🏋️ <b>Séance prévue aujourd’hui.</b> Ton check-up permet d’adapter les charges à ta forme et à tes douleurs.' : 'Bonjour ! Comment vas-tu aujourd’hui ? Ce check-up est facultatif.'}
+        <button class="btn secondary small skip" data-action="close-checkup">Passer pour aujourd’hui</button></div>` : ''}
       <section class="card"><h2>😴 Sommeil</h2>
         <label>Heures de sommeil<input type="number" inputmode="decimal" step="0.5" min="0" max="14" data-ci-f="sleepH" value="${h(ci.sleepH)}"></label>
         <p class="lbl">Qualité</p>${scaleHtml('sleepQ', ['mauvaise', 'excellente', 'Qualité du sommeil'])}</section>
@@ -828,20 +876,24 @@
     Object.keys(ci.pain || {}).forEach(id => { const i = injById(id); if (i) i.pain = ci.pain[id]; });
     Object.keys(ui.cu || {}).forEach(id => {
       const i = injById(id), cu = ui.cu[id]; if (!i) return;
-      if (cu.stage && cu.stage !== i.stage) { i.stage = cu.stage; injHistory(i, 'Stade : ' + RC.STAGE[i.stage].label); news.push(`${RC.injLabel(i)} : stade « ${RC.STAGE[i.stage].label} ». Les exercices autorisés sont mis à jour.`); }
+      if (cu.stage && cu.stage !== i.stage) { i.stage = cu.stage; injHistory(i, 'Stade : ' + RC.STAGE[i.stage].label); news.push(h(`${RC.injLabel(i)} : stade « ${RC.STAGE[i.stage].label} ». Les exercices autorisés sont mis à jour.`)); }
       const diag = cu.diag != null ? cu.diag.trim() : null;
       if ((diag && diag !== ((i.diag || {}).text || '')) || (cu.by && i.diag && cu.by !== i.diag.by)) {
         i.diag = { text: diag != null ? diag : (i.diag || {}).text, by: cu.by || (i.diag || {}).by || 'medecin', date: today };
         injHistory(i, `Diagnostic (${whoLabel(i.diag.by)}) : ${i.diag.text}`);
-        if (i.stage === 'aigu' && !cu.stage) news.push(`${RC.injLabel(i)} : diagnostic enregistré. Pense à indiquer le stade (rééducation…) pour débloquer plus d’exercices.`);
+        if (i.stage === 'aigu' && !cu.stage) news.push(h(`${RC.injLabel(i)} : diagnostic enregistré. Pense à indiquer le stade (rééducation…) pour débloquer plus d’exercices.`));
       }
-      if (cu.advice != null && cu.advice.trim() !== (i.advice || '')) { i.advice = cu.advice.trim(); injHistory(i, 'Consignes : ' + i.advice); news.push(`${RC.injLabel(i)} : consignes affichées en haut de tes séances.`); }
-      if (cu.healed) { i.active = false; injHistory(i, 'Guérie'); news.push(`${RC.injLabel(i)} : guérie 💪. Le programme redevient complet.`); }
+      if (cu.advice != null && cu.advice.trim() !== (i.advice || '')) {
+        i.advice = cu.advice.trim(); injHistory(i, 'Notes du soignant mises à jour');
+        const added = addFoundExos(i, RC.parseKineNotes(i.advice));
+        news.push(h(`${RC.injLabel(i)} : notes enregistrées${added ? ` et ${added} exercice${added > 1 ? 's' : ''} du kiné ajouté${added > 1 ? 's' : ''}` : ''}.`) + (added && !i.exoMode ? ` <button class="link" data-action="open-inj" data-id="${i.id}">Choisir comment les faire →</button>` : ''));
+      }
+      if (cu.healed) { i.active = false; injHistory(i, 'Guérie'); news.push(h(`${RC.injLabel(i)} : guérie 💪. Le programme redevient complet.`)); }
     });
-    ui.cu = {}; ui.editCi = false;
+    ui.cu = {}; ui.editCi = false; ui.cuAuto = false;
     save();
     const r = RC.readiness(ci);
-    ui.flash = [`<b>Check-up enregistré ✓</b> Forme ${r.score}/100 : ${h(r.msg)}`].concat(news.map(h));
+    ui.flash = [`<b>Check-up enregistré ✓</b> Forme ${r.score}/100 : ${h(r.msg)}`].concat(news);
     ui.tab = ui.back && ui.back !== 'checkup' ? ui.back : 'today'; ui.back = null;
     render(); window.scrollTo(0, 0);
   }
@@ -881,6 +933,14 @@
       <section class="card"><h2>📈 Forme sur 14 jours</h2>${formeBars()}<p class="hint">Score calculé à partir de ton check-up : sommeil, énergie, courbatures, stress, moral.</p></section>`;
   }
 
+  // Après l'ajout des exos : le joueur choisit comment les faire.
+  function modeChoice(i) {
+    if (!i.exoMode || ui.modeEdit) return `<div class="ask"><p><b>Comment veux-tu faire ces exercices ?</b></p>
+      <button class="choice" data-action="kx-mode" data-id="${i.id}" data-m="integre"><b>🏋️ Dans mes séances</b><span class="small">Ils remplacent les soins automatiques de l’app, au début de chaque séance. Ceux à faire tous les jours restent aussi en liste à cocher.</span></button>
+      <button class="choice" data-action="kx-mode" data-id="${i.id}" data-m="apart"><b>📝 En mini-programme à part</b><span class="small">Une liste à cocher chaque jour sur l’accueil, séparée de tes séances.</span></button></div>`;
+    return `<p class="small">${i.exoMode === 'apart' ? '📝 <b>Mini-programme à part</b> : liste à cocher sur l’accueil.' : '🏋️ <b>Intégrés à tes séances</b>, au début de chaque séance.'} <button class="link" data-action="kx-mode-edit">Changer</button></p>`;
+  }
+
   function renderInjury() {
     const i = injById(ui.injId);
     if (!i) { ui.tab = 'health'; return renderHealth(); }
@@ -898,18 +958,23 @@
         <label>Ce qui a été diagnostiqué<input data-injd="text" value="${h(d.text || '')}" placeholder="Ex. : élongation de l’ischio, grade 1"></label>
         <div class="row two"><label>Par<select data-injd="by">${WHO.map(([v, l]) => opt(v, l, d.by || 'medecin')).join('')}</select></label>
           <label>Le<input type="date" data-injd="date" value="${h(d.date || '')}" max="${D.today()}"></label></div></section>
-      <section class="card"><h2>📋 Consignes</h2>
-        <label>Consignes du médecin ou du kiné<textarea rows="3" data-inj="${i.id}" data-k="advice" placeholder="Ex. : glace 3 × par jour, reprise de la course dans 10 jours">${h(i.advice || '')}</textarea></label>
+      <section class="card"><h2>📋 Notes et consignes</h2>
+        <label>Ce que le médecin ou le kiné t’a dit <span class="muted small">(prends des notes, comme ça vient)</span><textarea rows="5" data-inj="${i.id}" data-k="advice" placeholder="Ex. :&#10;Glace 3 fois par jour&#10;Pont fessier 3x12 tous les jours&#10;Équilibre sur une jambe 3x30s, 4 fois par semaine">${h(i.advice || '')}</textarea></label>
+        <button class="btn secondary" data-action="kx-scan" data-id="${i.id}">🔎 Trouver les exercices dans mes notes</button>
+        ${ui.kxFound ? (ui.kxFound.length ? `<div class="found"><p><b>${ui.kxFound.length} exercice${ui.kxFound.length > 1 ? 's' : ''} trouvé${ui.kxFound.length > 1 ? 's' : ''}</b> : vérifie avant d’ajouter.</p>
+          <ul class="checklist">${ui.kxFound.map((f, k) => `<li><label class="inline"><input type="checkbox" data-kxf="${k}" checked><span><b>${h(f.name)}</b><br><span class="small muted">${h([f.dose, RC.FREQ[f.freq]].filter(Boolean).join(' · '))}</span></span></label></li>`).join('')}</ul>
+          <div class="row"><button class="btn" data-action="kx-add-found" data-id="${i.id}">Ajouter ces exercices</button><button class="btn secondary" data-action="kx-found-cancel">Annuler</button></div></div>`
+          : '<p class="small muted">Aucun nouvel exercice repéré. Écris une ligne par exercice avec un dosage (« 3x12 », « 3x30s ») ou une fréquence (« tous les jours », « 3 fois par semaine »).</p>') : ''}
         <label>Interdit pour l’instant <span class="muted small">(facultatif)</span><textarea rows="2" data-inj="${i.id}" data-k="restrictions" placeholder="Ex. : pas de contact, pas de sprint">${h(i.restrictions || '')}</textarea></label>
-        <p class="hint">Ces consignes s’affichent en haut de chacune de tes séances.</p></section>
-      <section class="card"><h2>📝 Exos du kiné</h2>
-        <p class="hint">Ils remplacent les exercices de soins automatiques de l’app dans tes séances. Ceux à faire « tous les jours » ou « x fois par semaine » apparaissent aussi en liste à cocher sur l’accueil.</p>
+        <p class="hint">Tes notes et ce qui est interdit s’affichent en haut de chacune de tes séances.</p></section>
+      <section class="card" id="exos"><h2>📝 Exos du kiné</h2>
+        ${RC.hasKine(i) ? modeChoice(i) : '<p class="hint">Saisis-les ici, ou écris-les dans tes notes ci-dessus : l’app les repère.</p>'}
         <ul class="list">${(i.exos || []).map(x => `<li><span><b>${h(x.name)}</b><br><span class="small muted">${h([x.dose, RC.FREQ[x.freq]].filter(Boolean).join(' · '))}</span>${x.note ? `<br><span class="small">${h(x.note)}</span>` : ''}</span>
           <button class="icon" data-action="del-kx" data-inj="${i.id}" data-id="${x.id}" aria-label="Supprimer ${h(x.name)}">✕</button></li>`).join('') || '<li class="muted">Aucun exercice saisi.</li>'}</ul>
         <details class="sub-card" ${(i.exos || []).length && !ui.kxOpen ? '' : 'open'}><summary>＋ Ajouter un exercice</summary>
           <label>Nom de l’exercice<input id="kx-name" placeholder="Ex. : pont fessier sur une jambe"></label>
           <div class="row two"><label>Dosage<input id="kx-dose" placeholder="Ex. : 3 × 12, ou 3 × 30 s"></label>
-            <label>Fréquence<select id="kx-freq">${Object.keys(RC.FREQ).map(k => opt(k, RC.FREQ[k], 'jour')).join('')}</select></label></div>
+            <label>Fréquence<select id="kx-freq">${Object.keys(RC.FREQ).filter(k => !(k === 'seance' && i.exoMode === 'apart')).map(k => opt(k, RC.FREQ[k], 'jour')).join('')}</select></label></div>
           <label>Note <span class="muted small">(facultatif)</span><input id="kx-note" placeholder="Ex. : lentement, sans douleur"></label>
           <button class="btn secondary" data-action="add-kx" data-id="${i.id}">Ajouter l’exercice</button></details></section>
       <section class="card"><h2>📅 Rendez-vous</h2>${apptList(mine)}${apptForm(i.id)}</section>
@@ -988,7 +1053,7 @@
     const kineNotes = [];
     P().injuries.filter(i => i.active !== false).forEach(i => {
       if (i.restrictions) kineNotes.push(`⛔ ${RC.injLabel(i)} – interdit pour l’instant : ${i.restrictions}`);
-      if (i.advice) kineNotes.push(`🩺 ${RC.injLabel(i)} – consignes : ${i.advice}`);
+      if (i.advice) { const a = i.advice.replace(/\s*\n\s*/g, ' · '); kineNotes.push(`🩺 ${RC.injLabel(i)} – notes du soignant : ${a.length > 180 ? a.slice(0, 177) + '…' : a}`); }
     });
     sess.notes = kineNotes.concat(adapt.notes, sess.notes);
     sess.date = date; sess.readiness = r;
@@ -2006,6 +2071,11 @@
     }
     if (!state.onboarded || ui.editing) { app.innerHTML = renderOnboarding(); nav(false); return; }
     if (ui.tab === 'team' && !state.team && !canCloud()) ui.tab = 'today';
+    // Check-up proposé à la première ouverture du jour (une seule fois, on peut le passer).
+    const today = D.today();
+    if (ui.tab === 'today' && !state.wellness[today] && state.cuPrompted !== today) {
+      state.cuPrompted = today; save(); ui.cuAuto = true; openCheckup(); return;
+    }
     let html = '';
     if (ui.tab === 'today') html = renderToday();
     else if (ui.tab === 'team') html = renderTeam();
@@ -2162,11 +2232,11 @@
       }
       case 'open-checkup': openCheckup(); break;
       case 'resume-checkup': ui.injFrom = null; RC.activeInjuries(p).forEach(i => { if (ui.ci.pain[i.id] == null) ui.ci.pain[i.id] = Number(i.pain) || 0; }); ui.tab = 'checkup'; render(); window.scrollTo(0, 0); break;
-      case 'close-checkup': ui.cu = {}; ui.tab = ui.back && ui.back !== 'checkup' ? ui.back : 'today'; ui.back = null; render(); window.scrollTo(0, 0); break;
+      case 'close-checkup': ui.cu = {}; ui.cuAuto = false; ui.tab = ui.back && ui.back !== 'checkup' ? ui.back : 'today'; ui.back = null; render(); window.scrollTo(0, 0); break;
       case 'save-checkup': saveCheckup(); break;
       case 'open-inj': {
         ui.injFrom = ui.tab === 'checkup' ? 'checkup' : null;
-        ui.injId = b.dataset.id; ui.kxOpen = false; ui.tab = 'injury'; render(); window.scrollTo(0, 0); break;
+        ui.injId = b.dataset.id; ui.kxOpen = false; ui.kxFound = null; ui.modeEdit = false; ui.tab = 'injury'; render(); window.scrollTo(0, 0); break;
       }
       case 'add-appt': {
         const date = document.getElementById('ap-date').value; if (!date) return toast('Choisis une date.');
@@ -2174,20 +2244,46 @@
         const ij = document.getElementById('ap-inj');
         appts().push({ id: uid(), date, time: document.getElementById('ap-time').value, who: document.getElementById('ap-who').value, injId: ij ? ij.value : '', note: document.getElementById('ap-note').value.trim() });
         const inj = ij && injById(ij.value); if (inj) injHistory(inj, 'RDV prévu : ' + apptLabel(appts()[appts().length - 1]));
-        save(); render(); toast('Rendez-vous ajouté ✓'); break;
+        save(); render(); toastAction('Rendez-vous ajouté ✓', 'Ajouter à l’agenda', () => { downloadIcs(appts()[appts().length - 1]); render(); }); break;
+      }
+      case 'appt-ics': { const a = appts().find(x => x.id === b.dataset.id); if (a) { downloadIcs(a); render(); } break;
       }
       case 'del-appt': {
         const a = appts().find(x => x.id === b.dataset.id); if (!a) break;
         P().appts = appts().filter(x => x !== a); save(); render();
         toastUndo('Rendez-vous supprimé', () => { appts().push(a); save(); render(); }); break;
       }
+      case 'kx-scan': {
+        const inj = injById(b.dataset.id); const ta = app.querySelector(`textarea[data-inj="${inj.id}"][data-k="advice"]`);
+        if (ta) { inj.advice = ta.value; save(); }
+        const norm = t => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+        const names = (inj.exos || []).map(x => norm(x.name));
+        ui.kxFound = RC.parseKineNotes(inj.advice).filter(f => !names.includes(norm(f.name)));
+        render(); break;
+      }
+      case 'kx-found-cancel': ui.kxFound = null; render(); break;
+      case 'kx-add-found': {
+        const inj = injById(b.dataset.id);
+        const keep = ui.kxFound.filter((f, k) => { const c = app.querySelector(`[data-kxf="${k}"]`); return !c || c.checked; });
+        const n = addFoundExos(inj, keep); ui.kxFound = null;
+        save(); render(); document.getElementById('exos').scrollIntoView({ behavior: 'smooth' });
+        toast(n ? n + ' exercice' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' ✓' : 'Rien à ajouter'); break;
+      }
+      case 'kx-mode': {
+        const inj = injById(b.dataset.id); inj.exoMode = b.dataset.m; ui.modeEdit = false;
+        if (inj.exoMode === 'apart') (inj.exos || []).forEach(x => { if (x.freq === 'seance') x.freq = 'jour'; });
+        injHistory(inj, inj.exoMode === 'apart' ? 'Exos du kiné : mini-programme à part' : 'Exos du kiné : intégrés aux séances');
+        save(); render(); toast(inj.exoMode === 'apart' ? 'C’est noté : liste à cocher sur l’accueil ✓' : 'C’est noté : intégrés à tes séances ✓'); break;
+      }
+      case 'kx-mode-edit': ui.modeEdit = true; render(); break;
       case 'add-kx': {
         const inj = injById(b.dataset.id), name = document.getElementById('kx-name').value.trim();
         if (!name) return toast('Indique le nom de l’exercice.');
         inj.exos = inj.exos || [];
         inj.exos.push({ id: uid(), name, dose: document.getElementById('kx-dose').value.trim(), freq: document.getElementById('kx-freq').value, note: document.getElementById('kx-note').value.trim() });
         injHistory(inj, 'Exercice du kiné ajouté : ' + name);
-        ui.kxOpen = true; save(); render(); document.getElementById('kx-name').focus(); toast('Exercice ajouté ✓ Il est intégré à tes séances.'); break;
+        ui.kxOpen = true; save(); render();
+        if (inj.exoMode) { document.getElementById('kx-name').focus(); toast('Exercice ajouté ✓'); } else document.getElementById('exos').scrollIntoView(); break;
       }
       case 'del-kx': {
         const inj = injById(b.dataset.inj), x = (inj.exos || []).find(e => e.id === b.dataset.id); if (!x) break;
