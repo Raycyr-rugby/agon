@@ -16,7 +16,7 @@ Ouvrir ensuite http://localhost:8765.
 |---|---|
 | `js/exercises.js` | Bibliothèque d'exercices : description, consignes, sécurité, contrainte par zone du corps (0-3) |
 | `js/engine.js` | Moteur : phases de saison, semaine type, construction des séances, blessures, récupération, nutrition |
-| `js/app.js` | Interface : choix du rôle, questionnaire, Aujourd'hui, Semaine, Séance, Suivi, Équipe, Profil ; écrans du préparateur physique |
+| `js/app.js` | Interface : choix du rôle, questionnaire, Accueil, Check-up rapide, Santé (blessures, RDV, exos du kiné), Nutrition, Programme (Semaine, Suivi, Équipe), Séance, Profil ; écrans du préparateur physique |
 | `js/team.js` | Résumé de progression partagé avec le préparateur (si le joueur l'accepte) et alertes |
 | `js/cloud.js` | Compte, synchronisation, équipes, documents et fichiers (Supabase) |
 | `js/photos.js` | Photo du bandeau « Aujourd'hui » pour chaque sport (Unsplash, Licence Unsplash) |
@@ -30,6 +30,16 @@ Ouvrir ensuite http://localhost:8765.
 - **Blessures** : chaque stade (aigu, rééducation, réathlétisation, retour) autorise une contrainte maximale sur la zone (0, 1, 2, 3). Douleur ≥ 5/10 = un niveau de moins. Un exercice trop contraignant est remplacé ou retiré ; un bloc de soins est ajouté.
 - **Forme du jour** : sommeil, énergie, courbatures, stress, moral → score 0-100. Moyen = une série en moins. Bas = séance de récupération proposée.
 - **Charges** : % du max (squat, développé couché, soulevé de terre), ajustées par le RPE saisi.
+
+## Navigation et check-up rapide
+- Barre du bas (joueur) : **Accueil**, **Santé**, **Nutrition**, **Programme** (Semaine / Suivi / Équipe), **Profil**. L'accueil résume et renvoie vers chaque page.
+- **Check-up rapide** : proposé automatiquement à la première ouverture du jour (une fois par jour, bouton « Passer pour aujourd'hui »). Les jours de séance, s'il n'est pas fait, une carte d'avertissement reste sur l'accueil. Contenu : sommeil, forme, douleur de chaque blessure, « Du nouveau ? » (stade, diagnostic, consignes, guérie), nouvelle douleur, rendez-vous, exos du kiné du jour.
+- **Fiche blessure** (Santé) : stade, douleur, diagnostic (quoi, par qui, quand), consignes, interdits, exos du kiné, rendez-vous, historique.
+- **Notes du soignant** : prise de notes libre ; l'app repère les exercices (une ligne avec un dosage « 3x12 », « 3x30s » ou une fréquence « tous les jours », « 3 fois par semaine », « à chaque séance ») et propose de les ajouter (`RC.parseKineNotes`).
+- **Exos du kiné** : nom, dosage, fréquence. Après l'ajout, le joueur choisit : **dans mes séances** (ils remplacent le protocole automatique dans le bloc « Soins » des séances ; ceux à faire tous les jours ou x fois par semaine sont aussi en liste à cocher sur l'accueil) ou **mini-programme à part** (liste à cocher chaque jour, hors séances). Les notes et interdits s'affichent en haut de chaque séance.
+- **RDV** : bouton « 📲 Agenda » qui crée un fichier .ics (rappel 2 h avant) que le téléphone ajoute à son calendrier.
+- Données rangées dans le profil (`injuries[].diag/advice/restrictions/exos/exoMode/history`, `appts`), `state.rehabDone` et `state.cuPrompted` : pas de changement de la base Supabase.
+- Ergonomie : heuristiques de Nielsen, zones à toucher ≥ 44 px, 5 onglets maximum, focus clavier visible, suppression annulable.
 
 ## Bilans de séance
 - Après chaque séance perso, entraînement d'équipe ou match : ressenti (1-5), durée, effort (RPE 1-10), douleurs par zone (côté, intensité, moment), commentaire. Pour l'équipe : participation et niveau de contact.
