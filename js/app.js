@@ -43,6 +43,7 @@
   }
 
   /* ================= OUTILS ================= */
+  const t = RC.t; // traduction : t('texte français') → texte dans la langue choisie (js/i18n.js)
   const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = () => Math.random().toString(36).slice(2, 9);
   const P = () => state.profile;
@@ -229,12 +230,13 @@
 
   function accountCard() {
     if (!CL.enabled || !CL.user) return '';
-    const st = { ok: 'Synchronisé' + (syncInfo.at ? ' à ' + syncInfo.at.toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }) : ''), offline: 'Hors ligne : synchronisation au retour du réseau.', error: 'Synchronisation impossible : ' + syncInfo.msg }[syncInfo.status] || 'Synchronisation automatique.';
-    return `<div class="card"><h2>Compte</h2><p>Connecté : <b>${h(CL.user.email)}</b></p><p class="small muted">${h(st)}</p>
-      ${role() === 'coach' ? '' : `<label class="inline check-line"><input type="checkbox" id="share-toggle" ${chk(state.share)}><span>Partager mes données pseudonymisées pour améliorer les programmes</span></label>
-      <p class="hint">Sans nom, e-mail ni texte libre. <a href="privacy.html#partage" target="_blank" rel="noopener">Ce qui est partagé</a>. Si tu décoches, les données déjà partagées sont supprimées.</p>`}
-      <div class="row"><button class="btn secondary" data-action="change-pass">Changer le mot de passe</button><button class="btn secondary" data-action="logout">Se déconnecter</button></div>
-      <button class="btn danger" data-action="delete-account">Supprimer mon compte</button></div>`;
+    const at = syncInfo.at ? syncInfo.at.toLocaleTimeString(RC.i18n.locale(), { hour: '2-digit', minute: '2-digit' }) : '';
+    const st = { ok: at ? t('Synchronisé à {h}', { h: at }) : t('Synchronisé'), offline: t('Hors ligne : synchronisation au retour du réseau.'), error: t('Synchronisation impossible : {err}', { err: syncInfo.msg }) }[syncInfo.status] || t('Synchronisation automatique.');
+    return `<div class="card"><h2>👤 ${t('Compte')}</h2><p>${t('Connecté :')} <b>${h(CL.user.email)}</b></p><p class="small muted">${h(st)}</p>
+      ${role() === 'coach' ? '' : `<label class="inline check-line"><input type="checkbox" id="share-toggle" ${chk(state.share)}><span>${t('Partager mes données pseudonymisées pour améliorer les programmes')}</span></label>
+      <p class="hint">${t('Sans nom, e-mail ni texte libre.')} <a href="privacy.html#partage" target="_blank" rel="noopener">${t('Ce qui est partagé')}</a>. ${t('Si tu décoches, les données déjà partagées sont supprimées.')}</p>`}
+      <div class="row"><button class="btn secondary" data-action="change-pass">${t('Changer le mot de passe')}</button><button class="btn secondary" data-action="logout">${t('Se déconnecter')}</button></div>
+      <button class="btn danger" data-action="delete-account">${t('Supprimer mon compte')}</button></div>`;
   }
 
   async function logout() {
@@ -286,11 +288,11 @@
   function installCard(force) {
     if (isStandalone() || (state.hideInstall && !force)) return '';
     let how;
-    if (installEvt) how = `<button class="btn" data-action="install">📲 Installer ${APP_NAME}</button>`;
-    else if (isIOS) how = `<ol class="steps"><li>Ouvrez ce site dans <b>Safari</b> (ou Chrome).</li><li>Touchez le bouton <b>Partager</b> <span class="kbd">⬆︎</span> (en bas dans Safari, en haut à droite dans Chrome).</li><li>Faites défiler et touchez <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</li></ol>`;
-    else how = `<ol class="steps"><li>Ouvrez ce site dans <b>Chrome</b>.</li><li>Touchez le menu <span class="kbd">⋮</span> en haut à droite.</li><li>Touchez <b>Installer l'application</b> (ou <b>Ajouter à l'écran d'accueil</b>).</li></ol>`;
-    return `<div class="card install"><div class="row between"><h2>Installer ${APP_NAME} sur le téléphone</h2>${force ? '' : '<button class="icon" data-action="hide-install" aria-label="Masquer">✕</button>'}</div>
-      <p class="small">L'app s'ouvre alors depuis l'écran d'accueil, en plein écran, et fonctionne sans réseau.</p>${how}</div>`;
+    if (installEvt) how = `<button class="btn" data-action="install">📲 ${t('Installer {app}', { app: APP_NAME })}</button>`;
+    else if (isIOS) how = `<ol class="steps"><li>${t('Ouvrez ce site dans <b>Safari</b> (ou Chrome).')}</li><li>${t('Touchez le bouton <b>Partager</b> <span class="kbd">⬆︎</span> (en bas dans Safari, en haut à droite dans Chrome).')}</li><li>${t('Faites défiler et touchez <b>Sur l\'écran d\'accueil</b>, puis <b>Ajouter</b>.')}</li></ol>`;
+    else how = `<ol class="steps"><li>${t('Ouvrez ce site dans <b>Chrome</b>.')}</li><li>${t('Touchez le menu <span class="kbd">⋮</span> en haut à droite.')}</li><li>${t('Touchez <b>Installer l\'application</b> (ou <b>Ajouter à l\'écran d\'accueil</b>).')}</li></ol>`;
+    return `<div class="card install"><div class="row between"><h2>${t('Installer {app} sur le téléphone', { app: APP_NAME })}</h2>${force ? '' : `<button class="icon" data-action="hide-install" aria-label="${h(t('Masquer'))}">✕</button>`}</div>
+      <p class="small">${t('L\'app s\'ouvre alors depuis l\'écran d\'accueil, en plein écran, et fonctionne sans réseau.')}</p>${how}</div>`;
   }
 
   /* ================= ACCUEIL (QUESTIONNAIRE) ================= */
@@ -1872,8 +1874,7 @@
     const sec = (title, step, body) => `<div class="card"><div class="row between"><h2>${title}</h2><button class="link" data-action="edit-step" data-step="${step}">Modifier</button></div>${body}</div>`;
     const sl = RC.sleepAdvice(p);
     const n = RC.nutritionAdvice(p, 'entrainement');
-    return `<header class="top"><h1>Profil</h1></header>
-      ${installCard(true)}
+    return `<header class="top">${settingsButton()}<h1>${t('Profil')}</h1></header>
       ${sec('Identité & mensurations', 1, identityFacts())}
       ${sec('Rugby', 3, sportFacts())}
       ${sec('Semaine type', 7, weekFacts())}
@@ -1889,17 +1890,28 @@
       ]) + (n.items.length ? tipRows(n.items) : ''))}
       ${sec('Expérience & charges', 5, maxesFacts())}
       <div class="card"><h2>Bibliothèque d'exercices</h2><button class="btn secondary" data-action="library">Ouvrir la bibliothèque (${RC.EXOS.length} exercices)</button></div>
-      ${roleSwitchCard()}
-      ${accountCard()}
-      <div class="card"><h2>Données</h2><p class="hint">${CL.enabled && CL.user ? 'Tes données sont enregistrées dans ton compte et sur ce téléphone. Tu peux aussi exporter une copie.' : 'Les données restent sur ce téléphone. Exportez une sauvegarde régulièrement.'}</p>
-        <div class="row"><button class="btn secondary" data-action="export">Exporter</button><label class="btn secondary">Importer<input type="file" accept="application/json" id="import" hidden></label></div>
-        <button class="btn danger" data-action="reset">Tout effacer</button></div>
       <div class="card small"><h2>Références</h2><ul class="tips">
         <li><a href="https://passport.world.rugby/conditioning-for-rugby/advanced-conditioning-for-rugby-pre-level-2/programme-management-and-player-monitoring/in-season-maintenance/" target="_blank" rel="noopener">World Rugby – maintien en saison</a></li>
         <li><a href="https://pubmed.ncbi.nlm.nih.gov/34637371/" target="_blank" rel="noopener">Ischio-jambiers en rugby à XV : revue systématique</a></li>
         <li><a href="https://www.orthopt.org/uploads/content_files/files/Rotator_Cuff_CPG.pdf" target="_blank" rel="noopener">Tendinopathie de la coiffe des rotateurs – recommandations cliniques (JOSPT)</a></li>
         </ul><p class="hint">Conseils de préparation physique uniquement. Ne remplace pas un avis médical.</p></div>`;
   }
+
+  /* ================= PARAMÈTRES, AIDE, AVIS (js/settings.js) ================= */
+  const settingsButton = () => `<button class="icon-btn" data-action="tab" data-tab="settings" aria-label="${h(t('Paramètres'))}" title="${h(t('Paramètres'))}">⚙️</button>`;
+  function dataCard() {
+    if (role() === 'coach') return '';
+    return `<div class="card"><h2>💾 ${t('Données')}</h2><p class="hint">${CL.enabled && CL.user ? t('Tes données sont enregistrées dans ton compte et sur ce téléphone. Tu peux aussi exporter une copie.') : t('Les données restent sur ce téléphone. Exporte une sauvegarde régulièrement.')}</p>
+        <div class="row"><button class="btn secondary" data-action="export">${t('Exporter')}</button><label class="btn secondary">${t('Importer')}<input type="file" accept="application/json" id="import" hidden></label></div>
+        <button class="btn danger" data-action="reset">${t('Tout effacer')}</button></div>`;
+  }
+  function renderSettingsTab() {
+    return RC.settings.render(ui.tab, { install: installCard(true), role: roleSwitchCard(), account: accountCard(), data: dataCard() });
+  }
+  RC.settings.init({
+    h, CL, toast, toastAction, render, role: () => role(), ui: () => ui,
+    go(tab) { ui.tab = tab; render(); window.scrollTo(0, 0); },
+  });
 
   function renderLibrary() {
     const cats = [['all', 'Tous'], ['puissance', 'Puissance'], ['force_bas', 'Force bas'], ['pousse', 'Poussée'], ['tire', 'Tirage'], ['prevention', 'Prévention'], ['epaule', 'Épaule'], ['cou', 'Cou'], ['gainage', 'Gainage'], ['vitesse', 'Vitesse'], ['conditionnement', 'Conditionnement'], ['reeducation', 'Rééducation'], ['recuperation', 'Récupération']];
@@ -1943,9 +1955,9 @@
 
   function roleSwitchCard() {
     const toCoach = role() !== 'coach';
-    return `<div class="card"><h2>Rôle</h2><p class="small">${toCoach ? 'Tu es en mode <b>joueur</b>.' : 'Tu es en mode <b>préparateur physique</b>.'}</p>
-      <button class="btn secondary" data-action="switch-role" data-role="${toCoach ? 'coach' : 'player'}" ${toCoach && !canCloud() ? 'disabled' : ''}>${toCoach ? '📋 Passer en mode préparateur physique' : '🏉 Passer en mode joueur (m’entraîner)'}</button>
-      <p class="hint">Tes données des deux modes sont gardées.</p></div>`;
+    return `<div class="card"><h2>🔁 ${t('Rôle')}</h2><p class="small">${toCoach ? t('Tu es en mode <b>joueur</b>.') : t('Tu es en mode <b>préparateur physique</b>.')}</p>
+      <button class="btn secondary" data-action="switch-role" data-role="${toCoach ? 'coach' : 'player'}" ${toCoach && !canCloud() ? 'disabled' : ''}>${toCoach ? '📋 ' + t('Passer en mode préparateur physique') : '🏉 ' + t('Passer en mode joueur (m’entraîner)')}</button>
+      <p class="hint">${t('Tes données des deux modes sont gardées.')}</p></div>`;
   }
 
   /* ================= ÉQUIPE (CÔTÉ JOUEUR) ================= */
@@ -2086,7 +2098,7 @@
     storeTeamCache(); render();
   }
 
-  const fmtDateTime = iso => new Date(iso).toLocaleDateString('fr-CH', { day: 'numeric', month: 'short' }) + ' à ' + new Date(iso).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' });
+  const fmtDateTime = iso => new Date(iso).toLocaleDateString(RC.i18n.locale(), { day: 'numeric', month: 'short' }) + ' à ' + new Date(iso).toLocaleTimeString(RC.i18n.locale(), { hour: '2-digit', minute: '2-digit' });
   const audienceLabel = a => ({ all: 'Toute l’équipe', avants: 'Avants', 'trois-quarts': 'Trois-quarts' }[a] || 'Toute l’équipe');
 
   function teamJoinForm() {
@@ -2449,8 +2461,7 @@
 
   function renderCoachProfile() {
     const c = state.coach || {};
-    return `<header class="top"><h1>Profil</h1></header>
-      ${installCard(true)}
+    return `<header class="top">${settingsButton()}<h1>${t('Profil')}</h1></header>
       <div class="card"><h2>Préparateur physique</h2>
         <label>Ton prénom et nom <span class="small muted">(vu par les joueurs)</span><input id="cp-name" value="${h(c.name || '')}"></label>
         <button class="btn secondary" data-action="c-save-name">Enregistrer</button></div>
@@ -2458,8 +2469,6 @@
           <div class="row"><button class="btn small secondary" data-action="c-rename" data-id="${t.id}">Renommer</button><button class="btn small secondary" data-action="c-new-code" data-id="${t.id}">Nouveau code</button><button class="btn small danger" data-action="c-del-team" data-id="${t.id}">Supprimer</button></div></li>`).join('') || '<li class="muted">Aucune équipe.</li>'}</ul>
         <details><summary>+ Créer une autre équipe</summary><label>Équipe<input id="c-team" placeholder="ex. U18"></label><label>Club<input id="c-club" value="${h(c.club || '')}"></label><button class="btn secondary" data-action="c-create-more">Créer</button></details>
         <p class="hint">« Nouveau code » : l’ancien code ne marche plus (utile s’il a circulé en dehors de l’équipe). Les joueurs déjà inscrits restent.</p></div>
-      ${roleSwitchCard()}
-      ${accountCard()}
       <div class="card small"><p class="hint">Tu vois seulement les données que chaque joueur a choisi de partager. Les conseils médicaux restent l’affaire du médecin et du kiné.</p>
         <a href="privacy.html#equipe" target="_blank" rel="noopener">Confidentialité : ce que voit le préparateur</a></div>`;
   }
@@ -2544,6 +2553,7 @@
     refreshProducts();
     if (CL.enabled && (!CL.user || ui.auth === 'reset')) { app.innerHTML = renderAuth(); nav(false); return; }
     if (ui.pickRole) { app.innerHTML = renderRolePick(); nav(false); return; }
+    if (RC.settings.TABS.includes(ui.tab) && (role() === 'coach' || (state.onboarded && !ui.editing))) { app.innerHTML = renderSettingsTab(); nav(true); return; }
     if (role() === 'coach') {
       if (!['c-team', 'c-player', 'c-docs', 'c-doc', 'c-profile'].includes(ui.tab)) ui.tab = 'c-team';
       const r = { 'c-team': renderCoachTeam, 'c-player': renderCoachPlayer, 'c-docs': renderCoachDocs, 'c-doc': renderCoachDoc, 'c-profile': renderCoachProfile }[ui.tab];
@@ -2584,9 +2594,10 @@
     const tabs = role() === 'coach'
       ? [['c-team', '👥', 'Équipe'], ['c-docs', '📚', 'Documents'], ['c-profile', '👤', 'Profil']]
       : [['today', '🏠', 'Accueil'], ['health', '🩹', 'Santé'], ['nutrition', '🍽️', 'Nutrition'], ['week', '🏋️', 'Programme'], ['profile', '👤', 'Profil']];
-    const parent = { 'c-player': 'c-team', 'c-doc': 'c-docs', library: 'profile', track: 'week', team: 'week', injury: 'health', food: 'nutrition' }[ui.tab] || ui.tab;
+    const me = role() === 'coach' ? 'c-profile' : 'profile';
+    const parent = { settings: me, help: me, feedback: me, 'c-player': 'c-team', 'c-doc': 'c-docs', library: 'profile', track: 'week', team: 'week', injury: 'health', food: 'nutrition' }[ui.tab] || ui.tab;
     const unread = role() !== 'coach' && myNotes().some(x => !x.read_at);
-    n.innerHTML = tabs.map(([t, i, l]) => `<button data-tab="${t}" class="${t === parent ? 'on' : ''}" ${t === parent ? 'aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${l}${(t === 'team' || (t === 'week' && role() !== 'coach')) && unread ? '<i class="ndot" aria-label="message non lu"></i>' : ''}</button>`).join('');
+    n.innerHTML = tabs.map(([t, i, l]) => `<button data-tab="${t}" class="${t === parent ? 'on' : ''}" ${t === parent ? 'aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${RC.t(l)}${(t === 'team' || (t === 'week' && role() !== 'coach')) && unread ? '<i class="ndot" aria-label="message non lu"></i>' : ''}</button>`).join('');
   }
 
   /* ================= ÉVÉNEMENTS ================= */
@@ -2675,6 +2686,7 @@
     const a = b.dataset.action || 'tab';
     const p = P();
     if (a.startsWith('c-')) { coachAction(a, b); return; }
+    if (a.startsWith('s-')) { RC.settings.action(a, b); return; }
     switch (a) {
       case 'tab': ui.tab = b.dataset.tab; ui.editCi = false; ui.injFrom = null; ui.kxOpen = false; render(); window.scrollTo(0, 0); if (ui.tab === 'team') refreshTeam(); break;
       case 'pick-role': ui.pickRole = true; render(); window.scrollTo(0, 0); break;
