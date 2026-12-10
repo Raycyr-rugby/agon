@@ -379,6 +379,15 @@ body.noscroll { overflow: hidden; }
 .tiny { font-size: .75rem; margin-top: 14px; }
 .tiny a { color: var(--sky); }
 
+/* Images d'exercices */
+.exo-thumb { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex: none; display: block; background: var(--line); cursor: pointer; }
+.icon-thumb { display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
+.exo-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 8px; }
+.exo-photos figure { margin: 0; position: relative; }
+.exo-photos img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 10px; display: block; background: var(--line); }
+.exo-photos figcaption { position: absolute; left: 6px; top: 6px; font-size: .72rem; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.55); color: #fff; }
+.lib-exo summary { display: flex; align-items: center; gap: 10px; }
+.lib-exo summary .exo-thumb { width: 48px; height: 48px; }
 /* Semaine modulable : fiche ⋯, séances annulées / libres, mode de suivi */
 #wsheet { position: fixed; inset: 0; z-index: 30; background: rgba(2, 10, 20, .72); display: flex; align-items: flex-end; justify-content: center; }
 #wsheet[hidden] { display: none; }

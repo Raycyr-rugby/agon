@@ -5,7 +5,7 @@
 (function () {
   const RC = window.RC = window.RC || {};
   const t = RC.t;
-  const VERSION = '22'; // garder égal au numéro de CACHE dans sw.js (agon-v22)
+  const VERSION = '24'; // garder égal au numéro de CACHE dans sw.js (agon-v24)
   const CONTACT = (window.AGON_CONFIG || {}).contact || '';
   let C = null; // outils fournis par app.js
   const fb = { kind: 'idee', rating: 0, message: '', contactOk: false, sending: false };

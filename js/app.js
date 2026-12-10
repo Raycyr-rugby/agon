@@ -47,6 +47,14 @@
   /* ================= OUTILS ================= */
   const t = RC.t; // traduction : t('texte français') → texte dans la langue choisie (js/i18n.js)
   const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* Images d'exercices : photo si disponible, sinon icône de la catégorie. */
+  const CAT_ICON = { echauffement: '🔥', mobilite: '🧘', puissance: '💥', force_bas: '🏋️', pousse: '💪', tire: '🧗', prevention: '🛡️', epaule: '🎯', cou: '🦒', gainage: '🧱', vitesse: '⚡', conditionnement: '🫀', reeducation: '🩹', recuperation: '🛌' };
+  const exoThumb = e => e.img
+    ? `<img class="exo-thumb" src="${e.thumb || e.img[0]}" alt="" loading="lazy" decoding="async">`
+    : `<span class="exo-thumb icon-thumb" aria-hidden="true">${CAT_ICON[e.cat] || '🏉'}</span>`;
+  const exoPhotos = e => e.img
+    ? `<div class="exo-photos"><figure><img src="${e.img[0]}" alt="${h(e.name)} : ${t('position de départ')}" loading="lazy" decoding="async"><figcaption>${t('Départ')}</figcaption></figure><figure><img src="${e.img[1]}" alt="${h(e.name)} : ${t('position d’arrivée')}" loading="lazy" decoding="async"><figcaption>${t('Arrivée')}</figcaption></figure></div>${e.focus ? `<p class="small muted">🎯 ${t('Travaille')} : <b>${h(t(e.focus))}</b></p>` : ''}`
+    : '';
   const uid = () => Math.random().toString(36).slice(2, 9);
   const P = () => state.profile;
   const opt = (v, label, cur) => `<option value="${h(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${h(label)}</option>`;
@@ -1373,6 +1381,7 @@
       const open = ui.open[idx];
       return `${head}<div class="exo ${it.rehab ? 'rehab' : ''}">
         <div class="exo-top"><label class="check"><input type="checkbox" data-done="${idx}" ${chk(logged ? logged.done : false)}></label>
+          <div data-action="toggle-exo" data-i="${idx}">${exoThumb(e)}</div>
           <div class="exo-main" data-action="toggle-exo" data-i="${idx}"><b>${h(e.name)}</b><div class="rx">${h(it.rx.text)}</div>
           ${it.sub ? `<div class="sub">↺ ${_t('Remplace')} ${h(it.sub.from)} (${h(it.sub.why)})</div>` : ''}
           ${it.flag ? `<div class="sub">⚠️ ${h(it.flag)}</div>` : ''}
@@ -1380,7 +1389,7 @@
           ${it.unknown ? `<div class="small muted">${_t('Exercice non reconnu')}</div>` : ''}
           ${lu ? `<div class="small muted">${_t('Dernière fois :')} ${h(lu.kg)} ${_t('kg ×')} ${h(lu.reps)} (${h(D.nice(lu.date, { day: 'numeric', month: 'short' }))})</div>` : ''}</div>
           <button class="icon" data-action="toggle-exo" data-i="${idx}">${open ? '▲' : 'ℹ︎'}</button></div>
-        ${open ? `<div class="exo-detail"><p>${h(e.desc)}</p><ul>${e.cues.map(c => `<li>${h(c)}</li>`).join('')}</ul><p class="safety">🛡️ ${h(e.safety)}</p>
+        ${open ? `<div class="exo-detail">${exoPhotos(e)}<p>${h(e.desc)}</p><ul>${e.cues.map(c => `<li>${h(c)}</li>`).join('')}</ul><p class="safety">🛡️ ${h(e.safety)}</p>
           ${e.video ? `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.video)}" target="_blank" rel="noopener">▶ ${_t('Voir des vidéos de démonstration')}</a>` : ''}</div>` : ''}
         ${setsHtml}</div>`;
     }).join('');
@@ -1999,6 +2008,7 @@
         <li><a href="https://passport.world.rugby/conditioning-for-rugby/advanced-conditioning-for-rugby-pre-level-2/programme-management-and-player-monitoring/in-season-maintenance/" target="_blank" rel="noopener">${_t('World Rugby – maintien en saison')}</a></li>
         <li><a href="https://pubmed.ncbi.nlm.nih.gov/34637371/" target="_blank" rel="noopener">${_t('Ischio-jambiers en rugby à XV : revue systématique')}</a></li>
         <li><a href="https://www.orthopt.org/uploads/content_files/files/Rotator_Cuff_CPG.pdf" target="_blank" rel="noopener">${_t('Tendinopathie de la coiffe des rotateurs – recommandations cliniques (JOSPT)')}</a></li>
+        <li><a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">${t('Photos d’exercices : Free Exercise DB (domaine public)')}</a></li>
         </ul><p class="hint">${_t('Conseils de préparation physique uniquement. Ne remplace pas un avis médical.')}</p></div>`;
   }
 
@@ -2026,8 +2036,8 @@
       <div class="chips">${cats.map(([k, l]) => `<button class="chip ${ui.libCat === k ? 'on' : ''}" data-action="libcat" data-c="${k}">${l}</button>`).join('')}</div>
       ${list.map(e => {
         const blocked = Object.keys(e.load).some(k => e.load[k] > allow[k]);
-        return `<details class="card"><summary><b>${h(e.name)}</b> ${blocked ? '<span class="badge red">' + _t('déconseillé actuellement') + '</span>' : ''}</summary>
-          <p>${h(e.desc)}</p><ul>${e.cues.map(c => `<li>${h(c)}</li>`).join('')}</ul><p class="safety">🛡️ ${h(e.safety)}</p>
+        return `<details class="card lib-exo"><summary>${exoThumb(e)}<span><b>${h(e.name)}</b> ${blocked ? '<span class="badge red">' + _t('déconseillé actuellement') + '</span>' : ''}</span></summary>
+          ${exoPhotos(e)}<p>${h(e.desc)}</p><ul>${e.cues.map(c => `<li>${h(c)}</li>`).join('')}</ul><p class="safety">🛡️ ${h(e.safety)}</p>
           ${e.video ? `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.video)}" target="_blank" rel="noopener">▶ ${_t('Vidéos de démonstration')}</a>` : ''}</details>`;
       }).join('')}`;
   }
