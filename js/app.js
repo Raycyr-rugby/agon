@@ -65,6 +65,7 @@
   function sessLabel(key) {
     if (key === 'TEAM') return '👥 Entraînement d’équipe';
     if (key === 'MATCH') return '🏉 Match';
+    if (key.startsWith('LIBRE:')) { const l = state.logs.find(x => x.type === key); return l ? freeLabel(l) : '✨ Séance libre'; }
     if (key.startsWith('IMPORT:')) { const ps = (P().program.sessions || [])[Number(key.slice(7))]; return '📋 ' + (ps ? ps.title : 'Séance importée'); }
     return RC.TYPES[key] ? RC.TYPES[key].icon + ' ' + RC.TYPES[key].label : key;
   }
@@ -682,10 +683,12 @@
     if (day.team) todayHtml += `<div class="item team"><span>👥 <b>Entraînement avec l'équipe</b><br><span class="small muted">Fais le bilan après la séance.</span></span>${dbBtn('TEAM')}</div>`;
     day.sessions.forEach(s => {
       const done = findLog(today, skey(s));
-      todayHtml += `<div class="item sess ${done ? 'done' : ''}"><span>${s.icon} <b>${h(s.label)}</b>${s.optional ? ' <span class="badge gray">facultatif</span>' : ''}<br><span class="small muted">${placeLabel(s.place)}</span></span>
-        <button class="btn small" data-action="open-session" data-date="${today}" data-type="${skey(s)}">${done ? 'Voir ✓' : 'Ouvrir'}</button></div>`;
+      todayHtml += `<div class="item sess ${done ? 'done' : ''}"><span>${s.icon} <b>${h(s.label)}</b>${s.optional ? ' <span class="badge gray">facultatif</span>' : ''}<br><span class="small muted">${placeLabel(s.place)}${s.movedFrom ? ' · reportée du ' + h(shortDate(s.movedFrom)) : ''}</span></span>
+        <span class="row nowrap"><button class="btn small" data-action="open-session" data-date="${today}" data-type="${skey(s)}">${done ? 'Voir ✓' : 'Ouvrir'}</button>${done ? '' : menuBtn(today, skey(s), s.label)}</span></div>`;
     });
+    todayHtml += offItems(day, today);
     if (!todayHtml) todayHtml = '<div class="item">😴 Repos. Marche, mobilité légère et bon sommeil.</div>';
+    todayHtml += `<button class="link more" data-action="add-free" data-date="${today}">+ Noter une séance non prévue</button>`;
     let swap = '';
     if (r && r.level === 'bas' && day.sessions.some(s => ['FORCE_BAS', 'FORCE_HAUT', 'TOTAL', 'VITESSE', 'COND'].includes(s.type))) {
       swap = `<button class="btn secondary" data-action="open-session" data-date="${today}" data-type="RECUP">Faire une séance de récupération à la place</button>`;
@@ -707,6 +710,7 @@
       ${teamTodayCards()}
       ${checkupCard()}
       ${missingDebriefs()}
+      ${lateCard()}
       <section class="card"><h2>🏋️ Au programme aujourd’hui</h2>${todayHtml}${swap}<button class="link more" data-action="tab" data-tab="week">Voir la semaine →</button></section>
       ${health}
       <section class="card"><h2>🍽️ Nutrition · ${dtLabel}</h2>${foodSummary(today) || facts([['🍗', 'Protéines visées', h(n.protG[0] + '-' + n.protG[1]) + ' g', 'sky']])}
@@ -1053,9 +1057,13 @@
       if (d.team) chips.push(dChip('TEAM', 'team', '👥 Équipe'));
       d.sessions.forEach(s => {
         const done = findLog(d.date, skey(s));
-        chips.push(`<button class="chip sess ${done ? 'done' : ''} ${s.optional ? 'opt' : ''}" data-action="open-session" data-date="${d.date}" data-type="${skey(s)}">${s.icon} ${h(s.label)}${s.warn ? ' ⚠️' : ''}${done ? ' ✓' : ''}</button>`);
+        const chip = `<button class="chip sess ${done ? 'done' : ''} ${s.optional ? 'opt' : ''}" data-action="open-session" data-date="${d.date}" data-type="${skey(s)}">${s.movedFrom ? '↪ ' : ''}${s.icon} ${h(s.label)}${s.warn ? ' ⚠️' : ''}${done ? ' ✓' : ''}</button>`;
+        chips.push(done ? chip : `<span class="chipgrp">${chip}${menuBtn(d.date, skey(s), s.label, true)}</span>`);
       });
+      d.cancelled.concat(d.replaced).forEach(s => chips.push(`<button class="chip sess off" data-action="sess-menu" data-date="${d.date}" data-type="${skey(s)}"><s>${s.icon} ${h(s.label)}</s> · ${s.change.act === 'cancel' ? 'annulée' : 'remplacée'}</button>`));
+      d.free.forEach(l => chips.push(`<button class="chip sess done libre" data-action="open-session" data-date="${d.date}" data-type="${l.type}">${h(freeLabel(l))} ✓</button>`));
       if (!chips.length) chips.push('<div class="chip rest">Repos</div>');
+      if (past) chips.push(`<button class="chip add" data-action="add-free" data-date="${d.date}" aria-label="Noter une séance non prévue le ${h(D.nice(d.date))}">+</button>`);
       const md = d.match ? 'MD' : d.toNext !== null && d.toNext <= 5 ? 'MD-' + d.toNext : d.fromPrev !== null && d.fromPrev <= 2 ? 'MD+' + d.fromPrev : '';
       return `<div class="day ${d.date === today ? 'today' : ''}"><div class="dname">${RC.DAYS_SHORT[d.i]}<br><span class="small">${D.parse(d.date).getDate()}</span>${md ? `<span class="md">${md}</span>` : ''}</div><div class="dchips">${chips.join('')}</div></div>`;
     }).join('');
@@ -1065,11 +1073,244 @@
       ${phaseCard(wp.ctx)}
       <div class="week">${days}</div>
       ${wp.missing.length ? `<div class="card info">Pas de créneau compatible pour : ${h(wp.missing.join(', '))}. Ajoutez une disponibilité dans le Profil pour les placer.</div>` : ''}
+      <p class="hint">Touche ⋯ à côté d’une séance pour la reporter, l’annuler ou noter ce que tu as fait à la place. ${trainMode() === 'hard' ? '🔥 Mode exigeant' : '😎 Mode cool'} (à changer dans le Profil).</p>
       <p class="hint">MD = jour de match. Les séances lourdes sont placées loin du match (MD-4/-5), l'activation la veille ou l'avant-veille, la récupération le lendemain.</p>`;
+  }
+
+  /* ================= SEMAINE MODULABLE : REPORTER, ANNULER, REMPLACER, AJOUTER ================= */
+  // Mode cool : l'app ne relance pas. Mode exigeant : séances en retard rappelées, annulation comptée comme manquée
+  // (sauf blessure ou maladie) et, en équipe, changements visibles par le préparateur.
+  const trainMode = () => (P().trainMode === 'hard' ? 'hard' : 'soft');
+  const changes = () => (state.changes = state.changes || {});
+  const reasonTxt = r => { const x = RC.CANCEL_REASONS.find(c => c[0] === r); return x ? x[2] + ' ' + x[1].toLowerCase() : ''; };
+  const ACTIVITIES = [
+    ['muscu_haut', '💪', 'Muscu – haut du corps'], ['muscu_bas', '🦵', 'Muscu – bas du corps'], ['muscu_total', '🏋️', 'Muscu – corps complet'],
+    ['course', '🏃', 'Course / cardio'], ['vitesse', '⚡', 'Vitesse & appuis'], ['collectif', '🏉', 'Sport collectif'],
+    ['mobilite', '🧘', 'Mobilité / récupération'], ['autre', '✨', 'Autre'],
+  ];
+  const actOf = id => ACTIVITIES.find(a => a[0] === id) || ACTIVITIES[ACTIVITIES.length - 1];
+  const freeLabel = l => actOf(l.activity)[1] + ' ' + (l.title || actOf(l.activity)[2]);
+  const menuBtn = (date, key, label, mini) => `<button class="icon ${mini ? 'mini' : ''}" data-action="sess-menu" data-date="${date}" data-type="${h(key)}" aria-label="Modifier : ${h(label)}">⋯</button>`;
+
+  // Séances annulées ou remplacées, affichées barrées (on peut les rétablir).
+  function offItems(day, date) {
+    return day.cancelled.concat(day.replaced).map(s => {
+      const c = s.change, l = c.act === 'replace' && findLog(date, c.log) ? findLog(date, c.log) : null;
+      const why = c.act === 'cancel' ? 'Annulée' + (c.reason ? ' · ' + reasonTxt(c.reason) : '') + (s.excused ? '' : ' · comptée manquée') : 'Remplacée' + (l ? ' par ' + freeLabel(l) : '');
+      return `<div class="item sess off"><span><s>${s.icon} ${h(s.label)}</s><br><span class="small muted">${h(why)}</span></span>${menuBtn(date, skey(s), s.label)}</div>`;
+    }).join('') + day.free.map(l => `<div class="item sess done"><span><b>${h(freeLabel(l))}</b><br><span class="small muted">Séance libre${l.minutes ? ' · ' + l.minutes + ' min' : ''}${l.rpe ? ' · effort ' + l.rpe + '/10' : ''}</span></span>
+      <button class="btn small secondary" data-action="open-session" data-date="${date}" data-type="${l.type}">Voir ✓</button></div>`).join('');
+  }
+
+  // Mode exigeant : séances de la semaine passées sans bilan.
+  function lateSessions() {
+    const today = D.today(), out = [];
+    const wp = RC.planWeek(state, D.monday(today));
+    wp.days.filter(d => d.date < today && !(state.createdAt && d.date < state.createdAt)).forEach(d => d.sessions.forEach(s => { if (!s.optional && !findLog(d.date, skey(s))) out.push({ d, s }); }));
+    return out;
+  }
+  function lateCard() {
+    if (trainMode() !== 'hard') return '';
+    const late = lateSessions();
+    if (!late.length) return '';
+    return `<section class="card warn"><h2>🔥 Séances en retard</h2><p class="small">Mode exigeant : une séance non faite compte comme manquée. Fais-la, reporte-la, note ce que tu as fait à la place ou annule-la avec une raison.</p>
+      ${late.map(({ d, s }) => `<div class="item"><span>${s.icon} <b>${h(s.label)}</b><br><span class="small muted">prévue ${h(D.nice(d.date, { weekday: 'long', day: 'numeric', month: 'short' }))}</span></span>
+        <button class="btn small" data-action="sess-menu" data-date="${d.date}" data-type="${skey(s)}">Gérer</button></div>`).join('')}</section>`;
+  }
+
+  function modeCard() {
+    const m = trainMode();
+    const c = (v, t, d) => `<button class="choice ${m === v ? 'on' : ''}" data-action="train-mode" data-v="${v}" aria-pressed="${m === v}"><b>${t}</b><span class="small">${d}</span></button>`;
+    return `<div class="card"><h2>Mode de suivi</h2><div class="choices">
+      ${c('soft', '😎 Cool', 'Tu reportes ou annules librement. Pas de rappel, les annulations ne comptent pas comme manquées.')}
+      ${c('hard', '🔥 Exigeant', 'L’app te relance sur les séances en retard. Une annulation compte comme manquée, sauf blessure ou maladie.' + (state.team ? ' Ton préparateur voit tes reports et annulations.' : ''))}</div></div>`;
+  }
+
+  // Fiche « ⋯ » d'une séance : reporter, annuler, j'ai fait autre chose, rétablir.
+  const wsheet = document.createElement('div');
+  wsheet.id = 'wsheet'; wsheet.className = 'sheet'; wsheet.hidden = true; wsheet.setAttribute('role', 'dialog'); wsheet.setAttribute('aria-modal', 'true');
+  document.body.appendChild(wsheet);
+  let ws = null;
+  function findPlanned(date, key) {
+    const day = RC.planWeek(state, D.monday(date)).days[D.dow(date)];
+    const s = day.sessions.find(x => skey(x) === key); if (s) return { day, s, st: 'planned' };
+    const c = day.cancelled.find(x => skey(x) === key); if (c) return { day, s: c, st: 'cancel' };
+    const r = day.replaced.find(x => skey(x) === key); if (r) return { day, s: r, st: 'replace' };
+    return null;
+  }
+  function openSessMenu(date, key) {
+    ws = { date, key, view: 'menu' };
+    if (!findPlanned(date, key)) { ws = null; return; }
+    wsheet.hidden = false; document.body.classList.add('noscroll'); drawWs();
+  }
+  function closeWs() { ws = null; wsheet.hidden = true; wsheet.innerHTML = ''; document.body.classList.remove('noscroll'); }
+  function moveTargets(date, key) {
+    const today = D.today();
+    const wp = RC.planWeek(state, D.monday(date));
+    return wp.days.filter(d => d.date >= today && d.date !== date).map(d => {
+      const busy = [];
+      if (d.match) busy.push('match');
+      if (d.team) busy.push('entraînement d’équipe');
+      d.sessions.forEach(s => busy.push(s.label));
+      const warn = [];
+      if (d.match) warn.push('jour de match');
+      else if (d.toNext === 1) warn.push('veille de match');
+      if (d.sessions.length) warn.push('déjà une séance');
+      return { d, busy, warn, same: d.sessions.some(s => skey(s) === key), off: d.solo === 'none' };
+    });
+  }
+  function drawWs() {
+    const f = findPlanned(ws.date, ws.key);
+    if (!f) return closeWs();
+    const { s, st } = f, today = D.today();
+    const done = st === 'planned' && findLog(ws.date, ws.key);
+    const hard = trainMode() === 'hard';
+    let body = '';
+    if (ws.view === 'menu') {
+      if (st === 'cancel') {
+        body = `<p>Séance annulée${s.change.reason ? ' (' + h(reasonTxt(s.change.reason)) + ')' : ''}. ${s.excused ? 'Elle ne compte pas dans ton assiduité.' : 'Elle compte comme manquée.'}</p>
+          <button class="btn" data-ws="restore">Rétablir la séance</button>`;
+      } else if (st === 'replace') {
+        const l = findLog(ws.date, s.change.log);
+        body = `<p>Remplacée par ${l ? '<b>' + h(freeLabel(l)) + '</b>' : 'une séance libre'}.</p>
+          ${l ? `<button class="btn secondary" data-ws="open-free">Voir la séance faite</button>` : ''}
+          <button class="btn secondary" data-ws="restore">Rétablir la séance prévue</button>
+          <p class="small muted">La séance faite reste notée, comme séance en plus.</p>`;
+      } else if (done) {
+        body = '<p>Séance faite ✓</p><button class="btn secondary" data-ws="open">Voir la séance</button>';
+      } else {
+        const tg = moveTargets(ws.date, ws.key).filter(t => !t.same);
+        body = `<button class="btn" data-ws="open">${ws.date < today ? 'Je l’ai faite : noter la séance' : 'Ouvrir la séance'}</button>
+          <button class="rowbtn" data-ws="view" data-v="move">📅 <span><b>Reporter</b><br><span class="small muted">${tg.length ? 'Choisir un autre jour de la semaine' : 'Plus de jour libre cette semaine'}</span></span></button>
+          ${ws.date <= today ? '<button class="rowbtn" data-ws="replace">🔁 <span><b>J’ai fait autre chose</b><br><span class="small muted">Noter la séance réellement faite, elle remplace celle-ci</span></span></button>' : ''}
+          <button class="rowbtn" data-ws="view" data-v="cancel">✕ <span><b>Annuler</b><br><span class="small muted">${hard ? 'Comptée comme manquée, sauf blessure ou maladie' : 'Ne compte pas comme manquée (mode cool)'}</span></span></button>
+          ${s.movedFrom ? `<button class="rowbtn" data-ws="unmove">↩ <span><b>Remettre au ${h(D.nice(s.movedFrom, { weekday: 'long', day: 'numeric' }))}</b><br><span class="small muted">Annuler le report</span></span></button>` : ''}`;
+      }
+    } else if (ws.view === 'move') {
+      const tg = moveTargets(ws.date, ws.key);
+      if (!tg.filter(t => !t.same).length) {
+        body = `<p>Il ne reste plus de jour cette semaine pour la reporter. Tu peux l’annuler.</p><button class="btn" data-ws="view" data-v="cancel">Annuler la séance</button>`;
+      } else if (ws.pick) {
+        const t = tg.find(x => x.d.date === ws.pick);
+        body = `<div class="card warn"><p><b>${h(D.nice(ws.pick, { weekday: 'long', day: 'numeric', month: 'short' }))}</b> : ${h(t.warn.join(', '))}${t.busy.length ? ' (' + h(t.busy.join(', ')) + ')' : ''}.</p>
+          <p class="small">${t.d.match || t.d.toNext === 1 ? 'Une séance lourde à cette date fatigue les jambes pour le match.' : 'Deux séances le même jour augmentent la fatigue : garde au moins 6 h entre les deux.'}</p></div>
+          <button class="btn" data-ws="move" data-to="${ws.pick}" data-force="1">Déplacer quand même</button><button class="btn secondary" data-ws="unpick">Choisir un autre jour</button>`;
+      } else {
+        body = `<p class="small muted">Dans la semaine en cours uniquement. Au-delà, annule la séance.</p>` + tg.map(t => `<button class="rowbtn" data-ws="move" data-to="${t.d.date}" ${t.same ? 'disabled' : ''}>
+          <span class="dname">${RC.DAYS_SHORT[t.d.i]}<br><span class="small">${D.parse(t.d.date).getDate()}</span></span>
+          <span>${t.busy.length ? h(t.busy.join(' · ')) : 'Libre'}${t.same ? '<br><span class="small muted">Cette séance y est déjà</span>' : t.warn.length ? `<br><span class="small warn-txt">⚠️ ${h(t.warn.join(', '))}</span>` : t.off ? '<br><span class="small muted">Pas un jour dispo d’habitude</span>' : ''}</span></button>`).join('');
+      }
+    } else if (ws.view === 'cancel') {
+      body = `<p class="small">${hard ? 'Mode exigeant : indique la raison. L’annulation compte comme manquée, sauf blessure ou maladie.' : 'Pourquoi ? (facultatif)'}</p>
+        <div class="choices">${RC.CANCEL_REASONS.map(([v, l, e]) => `<button class="choice" data-ws="cancel" data-r="${v}"><b>${e} ${h(l)}</b></button>`).join('')}</div>
+        ${hard ? '' : '<button class="btn secondary" data-ws="cancel" data-r="">Annuler sans raison</button>'}`;
+    }
+    const back = ws.view !== 'menu' ? '<button class="link" data-ws="view" data-v="menu">← Retour</button>' : '';
+    wsheet.innerHTML = `<div class="psheet-box"><header class="row between"><div><h2>${s.icon} ${h(s.label)}</h2><p class="small muted">${h(D.nice(ws.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${s.movedFrom ? ' · reportée du ' + h(shortDate(s.movedFrom)) : ''}</p></div><button class="icon" data-ws="close" aria-label="Fermer">✕</button></header>
+      ${back}<div class="wsbody">${body}</div></div>`;
+  }
+  wsheet.addEventListener('click', ev => {
+    if (ev.target === wsheet) return closeWs();
+    const b = ev.target.closest('[data-ws]'); if (!b || !ws) return;
+    const a = b.dataset.ws, f = findPlanned(ws.date, ws.key); if (!f) return closeWs();
+    const { date, key } = ws, ch = changes();
+    const done = msg => { save(); closeWs(); render(); if (msg) toast(msg); };
+    if (a === 'close') closeWs();
+    else if (a === 'view') { ws.view = b.dataset.v; ws.pick = null; drawWs(); }
+    else if (a === 'unpick') { ws.pick = null; drawWs(); }
+    else if (a === 'open') { closeWs(); openSession(date, key); }
+    else if (a === 'open-free') { closeWs(); openFree({ date, key: f.s.change.log }); }
+    else if (a === 'replace') { closeWs(); openFree({ date, replaces: date + '|' + key, replLabel: f.s.label }); }
+    else if (a === 'restore') {
+      const prev = ch[date + '|' + key]; delete ch[date + '|' + key];
+      save(); closeWs(); render(); toastUndo('Séance rétablie', () => { changes()[date + '|' + key] = prev; save(); render(); });
+    } else if (a === 'unmove') { delete ch[f.s.movedFrom + '|' + key]; done('Séance remise à son jour'); }
+    else if (a === 'move') {
+      const to = b.dataset.to, t = moveTargets(date, key).find(x => x.d.date === to);
+      if (!t || t.same) return;
+      if (t.warn.length && !b.dataset.force) { ws.pick = to; return drawWs(); }
+      const origin = f.s.movedFrom || date;
+      if (to === origin) delete ch[origin + '|' + key]; else ch[origin + '|' + key] = { act: 'move', to, at: new Date().toISOString() };
+      done('Séance reportée au ' + D.nice(to, { weekday: 'long', day: 'numeric' }));
+    } else if (a === 'cancel') {
+      const reason = b.dataset.r || null;
+      ch[date + '|' + key] = { act: 'cancel', reason, at: new Date().toISOString() };
+      save(); closeWs(); render();
+      if (reason === 'blessure') toastAction('Séance annulée. Note ta douleur pour que l’app adapte la suite.', 'Noter', () => openCheckup());
+      else toastUndo('Séance annulée', () => { delete changes()[date + '|' + key]; save(); render(); });
+    }
+  });
+
+  // Séance libre : ce que tu as vraiment fait (en plus, ou à la place d'une séance prévue).
+  function openFree(o) {
+    const l = o.key ? findLog(o.date, o.key) : null;
+    ui.free = l ? { date: l.date, key: l.type, replaces: l.replaces || null, activity: l.activity, title: l.title || '', rows: (l.items || []).map(x => Object.assign({}, x)) }
+      : { date: o.date, key: 'LIBRE:' + uid(), replaces: o.replaces || null, replLabel: o.replLabel, activity: '', title: '', rows: [{ name: '', sets: '', reps: '', kg: '' }], isNew: true };
+    if (!['session', 'debrief', 'free'].includes(ui.tab)) ui.back = ui.tab;
+    ui.tab = 'free'; render(); window.scrollTo(0, 0);
+  }
+  function syncFree() {
+    const F = ui.free; if (!F) return;
+    const t = app.querySelector('#fr-title'); if (t) F.title = t.value;
+    app.querySelectorAll('[data-fr]').forEach(el => { const r = F.rows[Number(el.dataset.fr)]; if (r) r[el.dataset.k] = el.value; });
+  }
+  function keepDebrief(fn) {
+    const sel = '.debrief input, .debrief select', vals = [];
+    app.querySelectorAll(sel).forEach(el => vals.push(el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value));
+    fn();
+    app.querySelectorAll(sel).forEach((el, i) => { if (i < vals.length) { if (el.type === 'checkbox' || el.type === 'radio') el.checked = vals[i]; else el.value = vals[i]; } });
+    app.querySelectorAll('[data-pz]').forEach(c => { const d = c.closest('.pz'); d.classList.toggle('on', c.checked); d.querySelector('.pdetail').hidden = !c.checked; });
+  }
+  function renderFree() {
+    const F = ui.free, l = findLog(F.date, F.key);
+    const repl = F.replaces ? (F.replLabel || sessLabel(F.replaces.split('|')[1])) : '';
+    const muscu = /^muscu/.test(F.activity) || F.rows.some(r => r.name);
+    return `<header class="top"><button class="link" data-action="back">← Retour</button>
+        <h1>${l ? h(freeLabel(l)) : F.replaces ? 'J’ai fait autre chose' : 'Séance non prévue'}</h1>
+        <p class="muted">${h(D.nice(F.date))}${repl ? ' · remplace ' + h(repl.replace(/^\S+\s/, '')) : ''}</p></header>
+      <div class="card"><h2>Qu’as-tu fait ?</h2>
+        <div class="choices">${ACTIVITIES.map(([v, e, t]) => `<button class="choice ${F.activity === v ? 'on' : ''}" data-action="free-act" data-v="${v}" aria-pressed="${F.activity === v}"><b>${e} ${h(t)}</b></button>`).join('')}</div>
+        <label>Titre <span class="muted small">(facultatif)</span><input id="fr-title" value="${h(F.title)}" placeholder="Ex. : Pecs-dos avec Julien, footing 8 km"></label></div>
+      <div class="card"><h2>Exercices <span class="muted small">(facultatif)</span></h2>
+        <p class="small muted">${muscu ? 'Une ligne par exercice. Les charges servent à suivre tes progrès.' : 'Utile surtout pour la muscu.'}</p>
+        <datalist id="exo-names">${RC.EXOS.map(e => `<option value="${h(e.name)}">`).join('')}</datalist>
+        <div class="frows">${F.rows.map((r, i) => `<div class="frow"><input list="exo-names" data-fr="${i}" data-k="name" value="${h(r.name)}" placeholder="Exercice" aria-label="Exercice ${i + 1}">
+          <div class="row nowrap"><input type="number" inputmode="numeric" data-fr="${i}" data-k="sets" value="${h(r.sets)}" placeholder="séries" aria-label="Séries"><span>×</span>
+          <input type="number" inputmode="numeric" data-fr="${i}" data-k="reps" value="${h(r.reps)}" placeholder="rép." aria-label="Répétitions"><span>@</span>
+          <input type="number" inputmode="decimal" data-fr="${i}" data-k="kg" value="${h(r.kg)}" placeholder="kg" aria-label="Charge en kg">
+          <button class="icon" data-action="free-del-row" data-i="${i}" aria-label="Retirer">✕</button></div></div>`).join('')}</div>
+        <button class="btn secondary" data-action="free-add-row">+ Ajouter un exercice</button></div>
+      <div class="card"><h2>Bilan</h2>
+        ${debriefForm('PERSO', l, 60)}
+        <button class="btn" data-action="save-free">${l ? 'Mettre à jour' : 'Enregistrer la séance ✓'}</button>
+        ${l ? '<button class="btn danger" data-action="del-free">Supprimer cette séance</button>' : ''}</div>`;
+  }
+  function saveFree() {
+    syncFree();
+    const F = ui.free;
+    if (!F.activity) return toast('Choisis ce que tu as fait.');
+    const rows = F.rows.filter(r => r.name.trim()).map(r => ({ name: r.name.trim(), sets: r.sets === '' ? '' : Number(r.sets), reps: r.reps === '' ? '' : Number(r.reps), kg: r.kg === '' ? '' : Number(r.kg) }));
+    const exercises = rows.map(r => ({ id: RC.matchExercise(r.name) || null, name: r.name, done: true, sets: Array.from({ length: Math.max(1, Number(r.sets) || 1) }, () => ({ kg: r.kg === '' ? null : r.kg, reps: r.reps === '' ? null : r.reps })) }));
+    const log = Object.assign({ key: logKey(F.date, F.key), date: F.date, type: F.key, activity: F.activity, title: F.title.trim(), label: (F.title.trim() || actOf(F.activity)[2]), items: rows, exercises, replaces: F.replaces || null }, readDebrief());
+    state.logs = state.logs.filter(l => l.key !== log.key).concat(log);
+    if (F.replaces) changes()[F.replaces] = { act: 'replace', log: F.key, at: new Date().toISOString() };
+    ui.free = null;
+    afterDebrief(log);
+    ui.tab = ui.back || 'today'; ui.back = null; render(); window.scrollTo(0, 0);
+  }
+  function deleteFree() {
+    const F = ui.free, ch = changes();
+    const old = state.logs.find(l => l.key === logKey(F.date, F.key));
+    const oldCh = F.replaces ? ch[F.replaces] : null;
+    state.logs = state.logs.filter(l => l !== old);
+    if (F.replaces && oldCh && oldCh.log === F.key) delete ch[F.replaces];
+    save(); ui.free = null; ui.tab = ui.back || 'today'; ui.back = null; render();
+    toastUndo('Séance supprimée', () => { state.logs.push(old); if (oldCh) changes()[F.replaces] = oldCh; save(); render(); });
   }
 
   /* ================= SÉANCE ================= */
   function openSession(date, type) {
+    if (type.startsWith('LIBRE:')) return openFree({ date, key: type });
     const monday = D.monday(date);
     const wp = RC.planWeek(state, monday);
     const day = wp.days[D.dow(date)];
@@ -1311,14 +1552,15 @@
     ]);
   }
 
-  function mealResult(items) {
+  function mealResult(items, meal) {
     if (!items.length) return '';
     const t = FD.totals(items);
     return `<ul class="fitems">${items.map(i => i.unknown
       ? `<li class="unk"><span>❓ ${h(i.raw)}</span><span class="small">non reconnu</span></li>`
       : `<li><span>${i.product ? '🏷️ ' : ''}${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small nowrap">${i.kcal} kcal</span></li>`).join('')}</ul>
       ${macroChips(t)}
-      ${items.some(i => i.unknown) ? '<p class="hint">Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.</p>' : ''}`;
+      ${items.some(i => i.unknown) ? '<p class="hint">Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.</p>' : ''}
+      ${meal && items.some(i => !i.unknown) ? `<button class="link small" data-action="dish-save" data-meal="${meal}">⭐ Enregistrer ce repas comme plat</button>` : ''}`;
   }
 
   function foodTotalHtml(date) {
@@ -1354,12 +1596,14 @@
       <details class="card info small howto"><summary>Comment ça marche ?</summary><ol class="steps">
         <li><b>Écris ce que tu as mangé</b>, avec une quantité si tu la connais : « 2 œufs », « 150 g de riz ».</li>
         <li><b>📷 Scanne</b> un produit emballé pour avoir les valeurs exactes de l’étiquette.</li>
+        <li><b>⭐ Gagne du temps</b> : touche un aliment déjà mangé, ou ajoute un de tes plats enregistrés.</li>
         <li><b>Regarde le total</b> en bas : vert = dans ta cible.</li></ol>
         <p class="hint">Sans quantité, l’app compte une portion moyenne. Valeurs estimées.</p></details>
       ${FD.MEALS.map(([k, label, ex]) => `<div class="card meal"><h2>${label}</h2>
         <textarea data-meal="${k}" rows="2" placeholder="Ex. : ${h(ex)}">${h(m[k] || '')}</textarea>
-        <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 Scanner</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 Chercher</button></div>
-        <div id="meal-res-${k}">${mealResult(FD.parseMeal(m[k]))}</div></div>`).join('')}
+        ${usualHtml(k, date)}
+        <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 Scanner</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 Chercher</button><button class="btn secondary small" data-action="dish-list" data-meal="${k}">⭐ Plats</button></div>
+        <div id="meal-res-${k}">${mealResult(FD.parseMeal(m[k]), k)}</div></div>`).join('')}
       <div class="card"><h2>Total de la journée</h2><div id="food-total">${foodTotalHtml(date)}</div></div>
       <details class="card"><summary>Aliments reconnus (${FD.FOODS.length})</summary><p class="small muted">${FD.FOODS.map(f => h(f.name)).join(' · ')}</p>
         <p class="hint">Unités comprises : g, kg, ml, cl, dl, l, cs (cuillère à soupe), cc (cuillère à café), tranche, bol, verre, tasse, assiette, poignée, portion, pot, part, pièce, carré, boule, dose, canette, bouteille. « petit » et « grand / gros » ajustent la portion.</p></details>
@@ -1374,11 +1618,47 @@
     day[t.dataset.meal] = t.value;
     if (!t.value.trim()) delete day[t.dataset.meal];
     if (!Object.keys(day).length) delete state.food[date];
-    document.getElementById('meal-res-' + t.dataset.meal).innerHTML = mealResult(FD.parseMeal(t.value));
+    document.getElementById('meal-res-' + t.dataset.meal).innerHTML = mealResult(FD.parseMeal(t.value), t.dataset.meal);
     document.getElementById('food-total').innerHTML = foodTotalHtml(date);
     clearTimeout(foodSaveTimer); foodSaveTimer = setTimeout(save, 400);
   }
 
+
+  /* ================= ALIMENTS HABITUELS ================= */
+  // Les aliments déjà notés sont retrouvés dans l'historique du journal (rien de plus à stocker) :
+  // ceux de ce repas d'abord, puis les plus fréquents et les plus récents, avec la dernière quantité écrite.
+  function usualFoods(meal, date) {
+    const inMeal = new Set(FD.parseMeal(dayMeals(date)[meal]).map(i => i.food).filter(Boolean));
+    const seen = {}, week = D.add(date, -7);
+    Object.keys(state.food || {}).filter(d => d !== date).sort().reverse().slice(0, 120).forEach(d => {
+      FD.MEALS.forEach(([k]) => FD.splitMeal((state.food[d] || {})[k]).forEach(chunk => {
+        const items = FD.parseItem(chunk);
+        if (!items.length || items.some(i => i.unknown) || items.every(i => inMeal.has(i.food))) return;
+        const id = items.map(i => i.food).join('+');
+        const o = seen[id] = seen[id] || { raw: chunk, n: 0, here: 0, last: d };
+        o.n++; if (k === meal) o.here++;
+      }));
+    });
+    const score = o => o.here * 3 + o.n + (o.last >= week ? 2 : 0);
+    const all = Object.values(seen).sort((a, b) => score(b) - score(a) || b.last.localeCompare(a.last));
+    // Peu de pastilles pour rester lisible : celles de ce repas, complétées par les plus fréquentes si besoin.
+    const here = all.filter(o => o.here).slice(0, 6);
+    return here.length >= 3 ? here : here.concat(all.filter(o => !o.here).slice(0, 4 - here.length));
+  }
+  function usualHtml(meal, date) {
+    const list = usualFoods(meal, date);
+    if (!list.length) return '';
+    return `<div class="usual"><span class="small muted">Déjà mangés :</span>${list.map(o => `<button class="chip" data-action="usual-add" data-meal="${meal}" data-raw="${h(o.raw)}">+ ${h(o.raw)}</button>`).join('')}</div>`;
+  }
+  // Ajouter du texte à la fin d'un repas du jour affiché.
+  function appendToMeal(meal, text) {
+    const date = ui.foodDate || D.today();
+    state.food = state.food || {};
+    const day = state.food[date] = state.food[date] || {};
+    const cur = (day[meal] || '').replace(/[\s,]+$/, '');
+    day[meal] = cur ? `${cur}, ${text}` : text;
+    save();
+  }
 
   /* ================= PRODUITS SCANNÉS (Open Food Facts) ================= */
   // Fenêtre par-dessus « Mes repas » : scanner, chercher par nom, choisir la quantité.
@@ -1393,8 +1673,8 @@
   const fmtN = n => String(Math.round(n * 100) / 100).replace('.', ',');
   const myProducts = () => Object.values(state.products || {}).sort((a, b) => (b.uses || 0) - (a.uses || 0) || String(b.last).localeCompare(String(a.last)));
 
-  function openProducts(meal, view) {
-    ps = { meal, view, q: '', results: null, msg: '' };
+  function openProducts(meal, view, extra) {
+    ps = Object.assign({ meal, view, q: '', results: null, msg: '' }, extra || {});
     sheet.hidden = false; document.body.classList.add('noscroll');
     drawSheet();
   }
@@ -1419,9 +1699,35 @@
 
   function drawSheet() {
     if (!ps) return;
-    const title = { scan: '📷 Scanner un produit', find: '🔍 Chercher un produit', qty: 'Quantité', missing: 'Produit introuvable', loading: 'Recherche…' }[ps.view];
+    const cur = ps.dish && dishById(ps.dish);
+    const title = { scan: '📷 Scanner un produit', find: '🔍 Chercher un produit', qty: 'Quantité', missing: 'Produit introuvable', loading: 'Recherche…',
+      dishes: '⭐ Mes plats', dish: '🍽️ ' + h(cur ? cur.name : ''), 'dish-edit': ps.draft && ps.draft.id ? 'Modifier le plat' : 'Nouveau plat' }[ps.view];
+    const isDish = /^dish/.test(ps.view);
     let body = '';
-    if (ps.view === 'scan') {
+    if (ps.view === 'dishes') {
+      const list = dishes();
+      body = list.length ? `<ul class="plist">${list.map(x => `<li class="prow"><button class="rowbtn" data-ps="dish" data-id="${h(x.id)}"><span class="pimg">🍽️</span>
+          <span><b>${h(x.name)}</b><br><span class="small muted">${dishLine(x.text)}</span><br><span class="small muted dtext">${h(x.text)}</span></span></button></li>`).join('')}</ul>`
+        : '<p class="small">Enregistre les repas que tu manges souvent (ton petit-déj habituel, ton bowl d’après l’entraînement…) pour les ajouter ensuite d’un seul geste.</p><p class="hint">Astuce : sous un repas déjà noté, appuie sur « ⭐ Enregistrer ce repas comme plat ».</p>';
+      body += `<button class="btn" data-ps="dish-new">＋ Créer un plat</button>`;
+    } else if (ps.view === 'dish' && cur) {
+      const text = FD.scaleMeal(cur.text, ps.mult);
+      body = `<div class="seg">${MULTS.map(v => `<button class="${ps.mult === v ? 'on' : ''}" data-ps="mult" data-v="${v}">×${fmtN(v)}</button>`).join('')}</div>
+        <p class="small muted">${ps.mult === 1 ? 'Portion habituelle.' : ps.mult < 1 ? 'Portion réduite : les quantités sont divisées.' : 'Portion plus grande : les quantités sont multipliées.'}</p>
+        ${mealResult(FD.parseMeal(text))}
+        <button class="btn big" data-ps="dish-add">Ajouter au ${h(mealLabel(ps.meal).toLowerCase())}</button>
+        <p class="hint">Les aliments sont copiés dans ton repas : tu peux encore y changer une quantité ou retirer un aliment.</p>
+        <div class="row meal-tools"><button class="btn secondary small" data-ps="dish-edit">✏️ Modifier</button><button class="btn secondary small" data-ps="dish-del">🗑️ Supprimer</button></div>
+        <button class="btn secondary" data-ps="view" data-v="dishes">← Mes plats</button>`;
+    } else if (ps.view === 'dish-edit') {
+      const d = ps.draft;
+      body = `<label>Nom du plat<input id="ds-name" value="${h(d.name)}" placeholder="Ex. : Bowl poulet riz" maxlength="40" autocomplete="off"></label>
+        <label>Aliments et quantités<textarea id="ds-text" rows="3" placeholder="Ex. : 150 g de poulet, 200 g de riz, 1 cs d’huile, légumes">${h(d.text)}</textarea></label>
+        <div id="ds-res">${mealResult(FD.parseMeal(d.text))}</div>
+        ${ps.msg ? `<p class="small errmsg">${h(ps.msg)}</p>` : ''}
+        <button class="btn big" data-ps="dish-save">Enregistrer le plat ⭐</button>
+        <button class="btn secondary" data-ps="${d.fromMeal ? 'close' : 'view'}" data-v="${d.id ? 'dish' : 'dishes'}">Annuler</button>`;
+    } else if (ps.view === 'scan') {
       body = `<div class="scanbox"><video id="ps-video" playsinline muted></video><div class="scanframe"></div></div>
         <p class="small center" id="ps-status">${h(ps.msg || 'Ouverture de la caméra…')}</p>
         <form class="row" data-ps-form="code"><input id="ps-code" inputmode="numeric" pattern="[0-9]*" placeholder="ou tape les chiffres du code-barres" autocomplete="off"><button class="btn small">OK</button></form>
@@ -1456,8 +1762,9 @@
         <button class="btn secondary" data-ps="view" data-v="${ps.from || 'scan'}">← Autre produit</button>`;
     }
     sheet.innerHTML = `<div class="psheet-box"><header class="row between"><h2>${title}</h2><button class="icon" data-ps="close" aria-label="Fermer">✕</button></header>
-      ${body}<p class="tiny muted">Données produits : <a href="https://ch.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base libre et collaborative. Vérifie les valeurs sur l’emballage en cas de doute.</p></div>`;
+      ${body}${isDish ? '' : `<p class="tiny muted">Données produits : <a href="https://ch.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base libre et collaborative. Vérifie les valeurs sur l’emballage en cas de doute.</p>`}</div>`;
     if (ps.view === 'scan') startCamera();
+    if (ps.view === 'dish-edit' && !ps.draft.name) { const i = document.getElementById('ds-name'); if (i) i.focus(); }
     if (ps.view === 'find' && !ps.results && !ps.q) { const i = document.getElementById('ps-q'); if (i && !myProducts().length) i.focus(); }
   }
 
@@ -1509,11 +1816,36 @@
     state.products[x.code] = Object.assign({}, x, { label, uses: (prev.uses || 0) + 1, last: D.today(), lastMode: ps.mode, lastQty: q.n });
     refreshProducts();
     const line = ps.mode === 'portion' ? `${fmtN(q.n)} portion${q.n > 1 ? 's' : ''} ${label}` : `${Math.round(q.grams)} ${x.unit} ${label}`;
-    const date = ui.foodDate || D.today();
-    state.food = state.food || {};
-    const day = state.food[date] = state.food[date] || {};
-    const cur = (day[ps.meal] || '').replace(/[\s,]+$/, '');
-    day[ps.meal] = cur ? `${cur}, ${line}` : line;
+    appendToMeal(ps.meal, line); closeProducts(false); render();
+    toast(`${x.name} ajouté`);
+  }
+
+  /* ---------- Plats enregistrés ---------- */
+  // Un plat = un nom + le texte de ses aliments (« 150 g de poulet, 200 g de riz »). On l'ajoute d'un geste,
+  // avec un multiplicateur de portion ; le texte copié dans le repas reste modifiable.
+  const dishes = () => (state.dishes || []).slice().sort((a, b) => (b.uses || 0) - (a.uses || 0) || String(b.last || '').localeCompare(String(a.last || '')) || a.name.localeCompare(b.name));
+  const dishById = id => (state.dishes || []).find(x => x.id === id);
+  const dishLine = t => { const x = FD.totals(FD.parseMeal(t)); return `${x.kcal} kcal · ${x.p} g prot.`; };
+  const MULTS = [0.5, 1, 1.5, 2];
+
+  function saveDish() {
+    const d = ps.draft, name = (d.name || '').trim(), text = FD.splitMeal(d.text).join(', ');
+    if (!name) { ps.msg = 'Donne un nom à ton plat.'; drawSheet(); return; }
+    if (!FD.parseMeal(text).some(i => !i.unknown)) { ps.msg = 'Ajoute au moins un aliment reconnu.'; drawSheet(); return; }
+    state.dishes = state.dishes || [];
+    const twin = state.dishes.find(x => x.id !== d.id && FD.key(x.name) === FD.key(name));
+    if (twin) { ps.msg = `Tu as déjà un plat « ${twin.name} ». Choisis un autre nom.`; drawSheet(); return; }
+    const old = d.id && dishById(d.id);
+    if (old) Object.assign(old, { name, text });
+    else state.dishes.push({ id: 'd' + Date.now().toString(36), name, text, uses: 0, last: '' });
+    save(); toast(`Plat « ${name} » enregistré ⭐`);
+    if (ps.draft.fromMeal) { closeProducts(false); render(); } else go('dishes', { draft: null });
+  }
+
+  function addDish() {
+    const x = dishById(ps.dish); if (!x) return;
+    appendToMeal(ps.meal, FD.scaleMeal(x.text, ps.mult));
+    Object.assign(x, { uses: (x.uses || 0) + 1, last: D.today(), lastMult: ps.mult });
     save(); closeProducts(false); render();
     toast(`${x.name} ajouté`);
   }
@@ -1541,10 +1873,22 @@
       ps.qty = Math.max(0, Math.round((n + d * st) / st) * st); drawSheet();
     } else if (a === 'set') { ps.qty = Number(b.dataset.v); drawSheet(); }
     else if (a === 'add') addProduct();
+    else if (a === 'dish') { const x = dishById(b.dataset.id); if (x) go('dish', { dish: x.id, mult: x.lastMult || 1 }); }
+    else if (a === 'mult') { ps.mult = Number(b.dataset.v); drawSheet(); }
+    else if (a === 'dish-add') addDish();
+    else if (a === 'dish-new') go('dish-edit', { draft: { name: '', text: '' } });
+    else if (a === 'dish-edit') { const x = dishById(ps.dish); if (x) go('dish-edit', { draft: { id: x.id, name: x.name, text: x.text } }); }
+    else if (a === 'dish-save') saveDish();
+    else if (a === 'dish-del') {
+      const x = dishById(ps.dish);
+      if (x && confirm(`Supprimer le plat « ${x.name} » ? Les repas déjà notés ne changent pas.`)) { state.dishes = state.dishes.filter(o => o.id !== x.id); save(); go('dishes', { dish: null }); }
+    }
   });
   sheet.addEventListener('input', ev => {
     if (!ps) return;
-    if (ev.target.id === 'ps-qty') {
+    if (ev.target.id === 'ds-name') ps.draft.name = ev.target.value;
+    else if (ev.target.id === 'ds-text') { ps.draft.text = ev.target.value; document.getElementById('ds-res').innerHTML = mealResult(FD.parseMeal(ev.target.value)); }
+    else if (ev.target.id === 'ps-qty') {
       ps.qty = ev.target.value;
       const q = qtyNow(), s = document.getElementById('ps-sum'), add = sheet.querySelector('[data-ps="add"]');
       if (s) s.innerHTML = `<b>${Math.round(q.grams)} ${ps.product.unit}</b> · ${q.kcal} kcal · ${fmtN(q.p)} g de protéines`;
@@ -1587,7 +1931,7 @@
     for (let k = 3; k >= 0; k--) {
       const mon = D.add(D.monday(today), -7 * k);
       const wp = RC.planWeek(state, mon);
-      const planned = wp.days.reduce((a, d) => a + d.sessions.filter(s => !s.optional).length, 0);
+      const planned = RC.plannedCount(wp.days);
       const done = state.logs.filter(l => !isTeamLog(l.type) && l.date >= mon && l.date <= wp.ctx.sunday).length;
       if (state.createdAt && wp.ctx.sunday < state.createdAt) continue; // semaine avant le début du programme
       weeks.push({ mon, planned, done });
@@ -1646,6 +1990,7 @@
       ${sec('Identité & mensurations', 1, identityFacts())}
       ${sec('Rugby', 3, sportFacts())}
       ${sec('Semaine type', 7, weekFacts())}
+      ${modeCard()}
       ${sec('Calendrier', 8, `<ul class="list">${p.matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map(m => `<li class="${m.date < D.today() ? 'muted' : ''}"><span>${h(D.nice(m.date, { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${h(matchLabel(m))}</span></li>`).join('') || '<li class="muted">Aucun match</li>'}</ul>`)}
       ${teamCard()}
       ${sec('Programme importé', 'program', programSummary())}
@@ -1877,7 +2222,7 @@
 
   function teamShareBlock() {
     return `<label class="inline check-line"><input type="checkbox" id="team-share" ${chk(state.team.share)}><span>Mon préparateur physique peut voir ma progression et me donner des conseils</span></label>
-      <details class="hint"><summary>Ce qu’il voit</summary><p><b>Partagé</b> : prénom, postes, niveau, âge, poids ; forme du jour (score) ; séances des 6 dernières semaines (type, effort, durée, ressenti, douleur maximale et zone) ; charge d’entraînement ; assiduité ; charges maximales estimées ; tests ; blessures et zones ménagées (zone, stade, douleur) ; programme suivi ; prochain match.</p>
+      <details class="hint"><summary>Ce qu’il voit</summary><p><b>Partagé</b> : prénom, postes, niveau, âge, poids ; forme du jour (score) ; séances des 6 dernières semaines (type, effort, durée, ressenti, douleur maximale et zone) ; en mode exigeant, séances reportées, annulées (avec la raison) ou remplacées ; charge d’entraînement ; assiduité ; charges maximales estimées ; tests ; blessures et zones ménagées (zone, stade, douleur) ; programme suivi ; prochain match.</p>
         <p><b>Jamais partagé</b> : e-mail, commentaires, repas, suivi du cycle, grossesse, détail du sommeil, fichiers joints.</p>
         <p>Tu peux décocher à tout moment : le suivi partagé est effacé tout de suite.</p></details>`;
   }
@@ -2104,6 +2449,7 @@
       <div class="card"><h2>Charge d’entraînement</h2><div class="bars wk">${weeks.map(w => `<div class="bar"><div class="${L.level === 'pic' && w === weeks[weeks.length - 1] ? 'bas' : 'ok'}" style="height:${Math.round(100 * w.load / maxW)}%"></div><span>${w.load}</span></div>`).join('')}</div><p class="small">${h(ltxt)}</p></div>
       <div class="card"><h2>Assiduité (séances perso)</h2><div class="adh">${(s.adherence || []).map(w => `<div><b>${w.done}/${w.planned}</b><span class="small muted">sem. du ${D.parse(w.mon).getDate()}/${D.parse(w.mon).getMonth() + 1}</span></div>`).join('') || '<p class="muted small">Pas encore de semaine complète.</p>'}</div>
         <p class="small">${s.program ? (s.program.team ? '📋 Suit ton programme « ' + h(s.program.title) + ' »' : '📋 Suit son propre programme') : '⚙️ Suit le programme créé par l’app'}</p></div>
+      ${s.changes && s.changes.length ? `<div class="card"><h2>Séances modifiées <span class="badge">mode exigeant</span></h2><ul class="list">${s.changes.map(c => `<li><span><b>${h(c.label)}</b><br><span class="small muted">${h(D.nice(c.date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${c.act === 'move' ? 'reportée au ' + h(D.nice(c.to, { weekday: 'short', day: 'numeric' })) : c.act === 'cancel' ? 'annulée' + (c.reason ? ' (' + h(reasonTxt(c.reason)) + ')' : '') : 'remplacée par ' + h(c.by || 'une séance libre')}</span></span></li>`).join('')}</ul></div>` : ''}
       <div class="card"><h2>Blessures et douleurs</h2><ul class="list">${(s.injuries || []).map(i => `<li><span>${h(i.label)}<br><span class="small muted">${h((RC.STAGE[i.stage] || {}).label || i.stage)} · douleur ${h(i.pain)}/10${i.temp && i.until ? ' · ménagée jusqu’au ' + h(D.nice(i.until, { day: 'numeric', month: 'short' })) : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul></div>
       <div class="card"><h2>Charges maximales estimées</h2><ul class="list"><li><span>Squat</span><b>${h(mx.squat || '—')} kg</b></li><li><span>Développé couché</span><b>${h(mx.bench || '—')} kg</b></li><li><span>Soulevé de terre</span><b>${h(mx.deadlift || '—')} kg</b></li><li><span>Tractions</span><b>${h(mx.pullups || '—')}</b></li></ul></div>
       <div class="card"><h2>⏱️ Tests physiques</h2><ul class="list">${tests || '<li class="muted">Aucun test enregistré.</li>'}</ul></div>
@@ -2344,6 +2690,7 @@
     else if (ui.tab === 'library') html = renderLibrary();
     else if (ui.tab === 'session') html = renderSession();
     else if (ui.tab === 'debrief') html = renderDebrief();
+    else if (ui.tab === 'free' && ui.free) html = renderFree();
     else if (ui.tab === 'food') html = renderFood();
     else if (ui.tab === 'health') html = renderHealth();
     else if (ui.tab === 'injury') html = renderInjury();
@@ -2556,6 +2903,14 @@
       case 'ci': ui.ci[b.dataset.k] = Number(b.dataset.v); b.parentNode.querySelectorAll('.dot').forEach(d => d.classList.toggle('on', d === b)); break;
       case 'edit-ci': openCheckup(); break;
       case 'open-session': openSession(b.dataset.date, b.dataset.type); break;
+      case 'sess-menu': openSessMenu(b.dataset.date, b.dataset.type); break;
+      case 'add-free': openFree({ date: b.dataset.date }); break;
+      case 'free-act': syncFree(); ui.free.activity = b.dataset.v; keepDebrief(() => render()); break;
+      case 'free-add-row': syncFree(); ui.free.rows.push({ name: '', sets: '', reps: '', kg: '' }); keepDebrief(() => render()); break;
+      case 'free-del-row': syncFree(); ui.free.rows.splice(Number(b.dataset.i), 1); if (!ui.free.rows.length) ui.free.rows.push({ name: '', sets: '', reps: '', kg: '' }); keepDebrief(() => render()); break;
+      case 'save-free': saveFree(); break;
+      case 'del-free': deleteFree(); break;
+      case 'train-mode': p.trainMode = b.dataset.v; save(); render(); toast(b.dataset.v === 'hard' ? 'Mode exigeant activé 🔥' : 'Mode cool activé 😎'); break;
       case 'back': ui.tab = ui.back || 'today'; ui.back = null; render(); window.scrollTo(0, 0); break;
       case 'toggle-exo': ui.open[b.dataset.i] = !ui.open[b.dataset.i]; keepInputs(() => render()); break;
       case 'save-session': saveSession(); break;
@@ -2566,6 +2921,9 @@
       case 'delete-account': deleteAccount(); break;
       case 'prod-scan': openProducts(b.dataset.meal, 'scan'); break;
       case 'prod-find': openProducts(b.dataset.meal, 'find'); break;
+      case 'dish-list': openProducts(b.dataset.meal, 'dishes'); break;
+      case 'dish-save': openProducts(b.dataset.meal, 'dish-edit', { draft: { name: '', text: dayMeals(ui.foodDate || D.today())[b.dataset.meal] || '', fromMeal: true } }); break;
+      case 'usual-add': appendToMeal(b.dataset.meal, b.dataset.raw); render(); toast(`${b.dataset.raw} ajouté`); break;
       case 'open-food': ui.foodDate = b.dataset.date || D.today(); ui.back = ui.tab; ui.tab = 'food'; render(); window.scrollTo(0, 0); break;
       case 'food-day': { const d = D.add(ui.foodDate || D.today(), Number(b.dataset.d)); if (d > D.today()) break; ui.foodDate = d; render(); break; }
       case 'save-debrief': saveDebrief(); break;
