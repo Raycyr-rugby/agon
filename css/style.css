@@ -385,7 +385,7 @@ body.noscroll { overflow: hidden; }
 .exo-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 8px; }
 .exo-photos figure { margin: 0; position: relative; }
 .exo-photos img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 10px; display: block; background: var(--line); }
-.exo-photos figcaption { position: absolute; left: 6px; bottom: 6px; font-size: .72rem; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.55); color: #fff; }
+.exo-photos figcaption { position: absolute; left: 6px; top: 6px; font-size: .72rem; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.55); color: #fff; }
 .lib-exo summary { display: flex; align-items: center; gap: 10px; }
 .lib-exo summary .exo-thumb { width: 48px; height: 48px; }
 /* Semaine modulable : fiche ⋯, séances annulées / libres, mode de suivi */

@@ -48,10 +48,10 @@
   /* Images d'exercices : photo si disponible, sinon icône de la catégorie. */
   const CAT_ICON = { echauffement: '🔥', mobilite: '🧘', puissance: '💥', force_bas: '🏋️', pousse: '💪', tire: '🧗', prevention: '🛡️', epaule: '🎯', cou: '🦒', gainage: '🧱', vitesse: '⚡', conditionnement: '🫀', reeducation: '🩹', recuperation: '🛌' };
   const exoThumb = e => e.img
-    ? `<img class="exo-thumb" src="${e.img[0]}" alt="" loading="lazy" decoding="async">`
+    ? `<img class="exo-thumb" src="${e.thumb || e.img[0]}" alt="" loading="lazy" decoding="async">`
     : `<span class="exo-thumb icon-thumb" aria-hidden="true">${CAT_ICON[e.cat] || '🏉'}</span>`;
   const exoPhotos = e => e.img
-    ? `<div class="exo-photos"><figure><img src="${e.img[0]}" alt="${h(e.name)} : ${t('position de départ')}" loading="lazy" decoding="async"><figcaption>${t('Départ')}</figcaption></figure><figure><img src="${e.img[1]}" alt="${h(e.name)} : ${t('position d’arrivée')}" loading="lazy" decoding="async"><figcaption>${t('Arrivée')}</figcaption></figure></div>`
+    ? `<div class="exo-photos"><figure><img src="${e.img[0]}" alt="${h(e.name)} : ${t('position de départ')}" loading="lazy" decoding="async"><figcaption>${t('Départ')}</figcaption></figure><figure><img src="${e.img[1]}" alt="${h(e.name)} : ${t('position d’arrivée')}" loading="lazy" decoding="async"><figcaption>${t('Arrivée')}</figcaption></figure></div>${e.focus ? `<p class="small muted">🎯 ${t('Travaille')} : <b>${h(t(e.focus))}</b></p>` : ''}`
     : '';
   const uid = () => Math.random().toString(36).slice(2, 9);
   const P = () => state.profile;
