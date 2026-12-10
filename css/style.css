@@ -379,6 +379,20 @@ body.noscroll { overflow: hidden; }
 .tiny { font-size: .75rem; margin-top: 14px; }
 .tiny a { color: var(--sky); }
 
+/* ---------- Paramètres, aide, avis (js/settings.js) ---------- */
+.top .icon-btn { float: right; min-width: 44px; min-height: 44px; font-size: 1.4rem; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.card .seg button { min-height: 44px; padding: 6px 8px; }
+.seg-field { border: 0; padding: 0; margin: 0 0 12px; }
+.seg-field legend { font-weight: 600; margin-bottom: 6px; }
+.seg-field .seg { flex-wrap: wrap; }
+.seg-field .seg button { flex: 1 1 45%; }
+.stars { display: flex; gap: 6px; }
+.star { min-width: 44px; min-height: 44px; font-size: 1.6rem; line-height: 1; background: none; border: 0; color: var(--line); cursor: pointer; }
+.star.on { color: #f5b301; }
+details.faq { border-bottom: 1px solid var(--line); padding: 12px 0; }
+details.faq:last-child { border-bottom: 0; }
+details.faq summary { font-weight: 600; min-height: 24px; }
+details.faq p { margin: 8px 0 0; color: var(--muted); }
 /* Nutrition en fiches : conseils courts dépliables, pastilles de macros par repas, étapes numérotées. */
 .tiprows { margin: 6px 0 0; }
 .tiprow { border-bottom: 1px solid var(--line); }

@@ -22,6 +22,8 @@ Ouvrir ensuite http://localhost:8765.
 | `js/team.js` | Résumé de progression partagé avec le préparateur (si le joueur l'accepte) et alertes |
 | `js/cloud.js` | Compte, synchronisation, équipes, documents et fichiers (Supabase) |
 | `js/photos.js` | Photo du bandeau « Aujourd'hui » pour chaque sport (Unsplash, Licence Unsplash) |
+| `js/i18n.js`, `js/i18n/en.js` | Traductions : `t('texte français')` rend le texte dans la langue choisie ; la clé est le texte français, la traduction anglaise est dans `en.js` (si elle manque, le français s'affiche). `RC.i18n.missing()` dans la console liste les textes affichés sans traduction |
+| `js/settings.js` | Paramètres (langue, compte, rôle, installation, données, à propos), questions fréquentes, contact et « Donner mon avis » |
 | `sw.js` | Fonctionnement hors ligne. Changer `CACHE` à chaque mise à jour |
 
 ## Règles principales du moteur
@@ -96,3 +98,10 @@ L'app suit le programme importé et ajoute : alertes blessures (avec un exercice
 ## Sexe
 
 Femmes : bloc « prévention genou » (réceptions, risque de LCA plus élevé), travail du cou renforcé, conseils fer / RED-S, suivi facultatif des symptômes du cycle dans le bilan du jour, alerte grossesse / post-partum.
+
+## Paramètres, aide et langue
+- Roue ⚙️ en haut du Profil (joueur et préparateur) : **Paramètres** = langue (français / anglais), compte, rôle, installation, données (export, import, effacement), aide et contact, à propos (version).
+- Langue : au premier lancement, celle du téléphone ; ensuite le choix fait dans Paramètres (gardé dans `localStorage`, clé `agon.lang`). Dates et heures suivent la langue.
+- **Questions fréquentes** : liste dans `js/settings.js` (`FAQ`), traduction dans `js/i18n/en.js`.
+- **Donner mon avis** : avec un compte, l'avis est enregistré dans la table Supabase `feedback` (insertion seule, lecture dans le tableau de bord Supabase → Table Editor). Sans compte ou en cas d'échec : e-mail prérempli vers l'adresse `contact` de `js/config.js`.
+- Traduire un écran : entourer chaque texte de `t('…')` et ajouter la ligne dans `js/i18n/en.js`. Variables : `t('Synchronisé à {h}', { h })`.

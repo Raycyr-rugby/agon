@@ -349,3 +349,26 @@ create policy "team_files_update" on storage.objects for update to authenticated
   using (bucket_id = 'team-docs' and public.is_team_coach(public.team_of_path(name)));
 create policy "team_files_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'team-docs' and public.is_team_coach(public.team_of_path(name)));
+
+-- ---------- Avis sur l'app (Paramètres → Donner mon avis) ----------
+-- Chaque utilisateur connecté peut envoyer un avis ; personne ne peut les relire depuis l'app.
+-- Lecture : tableau de bord Supabase → Table Editor → feedback.
+create table if not exists public.feedback (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  kind text not null default 'autre' check (kind in ('bug', 'idee', 'question', 'autre')),
+  rating smallint check (rating between 1 and 5),
+  message text not null check (char_length(message) between 1 and 4000),
+  screen text check (char_length(screen) <= 40),
+  app_version text check (char_length(app_version) <= 20),
+  lang text check (char_length(lang) <= 5),
+  platform text check (char_length(platform) <= 20),
+  contact_ok boolean not null default false
+);
+alter table public.feedback enable row level security;
+drop policy if exists "feedback_insert" on public.feedback;
+create policy "feedback_insert" on public.feedback for insert to authenticated
+  with check (user_id = auth.uid());
+revoke all on public.feedback from anon, authenticated;
+grant insert on public.feedback to authenticated;
