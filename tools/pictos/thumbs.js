@@ -1,5 +1,5 @@
 const { chromium } = require('playwright'); const fs = require('fs');
-const dir = '/home/user/agon/img/exos/';
+const dir = require('path').join(__dirname, '../../img/exos/');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage();
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('_1.svg'))) {

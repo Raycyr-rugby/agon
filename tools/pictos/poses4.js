@@ -176,6 +176,6 @@ if (require.main === module) {
   const fs = require('fs');
   const only = process.argv[2] ? process.argv[2].split(',') : Object.keys(P);
   const rows = only.map(k => `<div class="r"><h3>${k}</h3><div class="p">${P[k].frames.map((fr, i) => `<figure>${scene(fr.fz ? `<g transform="translate(12,14) scale(.9)">${fr.body}</g>` : fr.body, { ...fr, tag: null })}<figcaption>${i ? 'Arrivée' : 'Départ'}</figcaption></figure>`).join('')}</div></div>`).join('');
-  fs.writeFileSync('/tmp/picto/board3.html', `<html><body style="margin:0;background:#061727;color:#f5f9fd;font-family:system-ui;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:14px;width:900px">
+  fs.writeFileSync(require('path').join(__dirname, 'planche.html'), `<html><body style="margin:0;background:#061727;color:#f5f9fd;font-family:system-ui;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:14px;width:900px">
   <style>.p{display:grid;grid-template-columns:1fr 1fr;gap:6px} svg{width:100%;border-radius:10px;display:block} figure{margin:0;position:relative} figcaption{position:absolute;left:6px;bottom:6px;font-size:11px;background:rgba(0,0,0,.55);padding:1px 6px;border-radius:6px} h3{margin:4px 0;font-size:15px}</style>${rows}</body></html>`);
 }
