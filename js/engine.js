@@ -12,7 +12,7 @@
     diff(a, b) { return Math.round((D.parse(a) - D.parse(b)) / 86400000); }, // a - b en jours
     monday(s) { const d = D.parse(s); const k = (d.getDay() + 6) % 7; d.setDate(d.getDate() - k); return D.fmt(d); },
     dow(s) { return (D.parse(s).getDay() + 6) % 7; }, // 0 = lundi
-    nice(s, opts) { return D.parse(s).toLocaleDateString('fr-CH', opts || { weekday: 'long', day: 'numeric', month: 'long' }); },
+    nice(s, opts) { return D.parse(s).toLocaleDateString(window.RC && RC.i18n ? RC.i18n.locale() : 'fr-CH', opts || { weekday: 'long', day: 'numeric', month: 'long' }); },
   };
   const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
   const DAYS_SHORT = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
