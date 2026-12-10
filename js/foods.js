@@ -373,18 +373,20 @@
   }
 
   // Conseils sur la journée. complete = la journée est terminée (ou les 4 repas sont notés).
+  // Conseils du jour : { icon, title, text, tone } (tone : ok | warn | bad) pour un affichage en fiches.
   function advice(t, tg, dayType, complete, mealsP) {
     const out = [];
     if (!t.kcal) return out;
     const fmt = n => String(Math.round(n));
-    if (t.p < tg.p[0]) out.push(complete ? `Protéines : il manque environ ${fmt(tg.p[0] - t.p)} g. Ajoute par exemple un skyr (16 g), 2 œufs (14 g) ou 100 g de poulet (30 g).`
-      : `Protéines : encore ${fmt(tg.p[0] - t.p)} g pour atteindre ${tg.p[0]} g aujourd’hui.`);
-    if (mealsP) { const low = mealsP.filter(m => m.p > 0 && m.p < 20).map(m => m.label.toLowerCase()); if (low.length) out.push(`Moins de 20 g de protéines pour : ${low.join(', ')}. 20 à 40 g par repas principal aident la récupération musculaire.`); }
-    if (dayType !== 'repos' && t.c < tg.c[0] && complete) out.push(`Glucides : ${t.c} g pour ${tg.c[0]}-${tg.c[1]} g conseillés un ${dayType === 'repos' ? 'jour de repos' : 'jour d’entraînement ou de match'}. Les glucides alimentent les sprints et la récupération (riz, pâtes, pain, pommes de terre, fruits).`);
-    if (complete && t.kcal < tg.kcal[0] * 0.85) out.push(`Énergie : environ ${t.kcal} kcal pour un besoin estimé de ${tg.kcal[0]}-${tg.kcal[1]} kcal. Manger trop peu de façon répétée fatigue, ralentit la récupération et augmente le risque de blessure. Si ce n’est pas voulu, ajoute une collation.`);
-    if (complete && t.kcal > tg.kcal[1] * 1.15) out.push(`Énergie : environ ${t.kcal} kcal, au-dessus du besoin estimé (${tg.kcal[0]}-${tg.kcal[1]} kcal). Normal de temps en temps ; à surveiller si ton objectif est de perdre du poids.`);
-    if (t.kcal > 600 && t.f * 9 / t.kcal > 0.4) out.push('Lipides : plus de 40 % de l’énergie vient des graisses. Remplace une partie (fritures, sauces, charcuterie) par des féculents ou des protéines maigres.');
-    if (complete && !out.length) out.push('Journée équilibrée par rapport à tes besoins. Continue comme ça.');
+    if (t.p < tg.p[0]) out.push(complete
+      ? { icon: '🍗', title: `Il manque ${fmt(tg.p[0] - t.p)} g de protéines`, text: 'Ajoute par exemple un skyr (16 g), 2 œufs (14 g) ou 100 g de poulet (30 g).', tone: 'bad' }
+      : { icon: '🍗', title: `Encore ${fmt(tg.p[0] - t.p)} g de protéines`, text: `Objectif : ${tg.p[0]} g aujourd’hui.`, tone: 'warn' });
+    if (mealsP) { const low = mealsP.filter(m => m.p > 0 && m.p < 20).map(m => m.label.toLowerCase()); if (low.length) out.push({ icon: '🍽️', title: `Repas léger en protéines : ${low.join(', ')}`, text: 'Moins de 20 g. 20 à 40 g par repas principal aident la récupération musculaire.', tone: 'warn' }); }
+    if (dayType !== 'repos' && t.c < tg.c[0] && complete) out.push({ icon: '🍚', title: 'Pas assez de glucides', text: `${t.c} g pour ${tg.c[0]}-${tg.c[1]} g conseillés un jour d’entraînement ou de match. Les glucides alimentent les sprints et la récupération (riz, pâtes, pain, pommes de terre, fruits).`, tone: 'bad' });
+    if (complete && t.kcal < tg.kcal[0] * 0.85) out.push({ icon: '🔋', title: 'Énergie trop basse', text: `Environ ${t.kcal} kcal pour un besoin estimé de ${tg.kcal[0]}-${tg.kcal[1]} kcal. Manger trop peu de façon répétée fatigue, ralentit la récupération et augmente le risque de blessure. Si ce n’est pas voulu, ajoute une collation.`, tone: 'bad' });
+    if (complete && t.kcal > tg.kcal[1] * 1.15) out.push({ icon: '📈', title: 'Énergie au-dessus du besoin', text: `Environ ${t.kcal} kcal pour ${tg.kcal[0]}-${tg.kcal[1]} kcal estimées. Normal de temps en temps ; à surveiller si ton objectif est de perdre du poids.`, tone: 'warn' });
+    if (t.kcal > 600 && t.f * 9 / t.kcal > 0.4) out.push({ icon: '🧈', title: 'Beaucoup de graisses', text: 'Plus de 40 % de l’énergie vient des graisses. Remplace une partie (fritures, sauces, charcuterie) par des féculents ou des protéines maigres.', tone: 'warn' });
+    if (complete && !out.length) out.push({ icon: '✅', title: 'Journée équilibrée', text: 'Tes apports correspondent à tes besoins. Continue comme ça.', tone: 'ok' });
     return out;
   }
 

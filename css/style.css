@@ -379,6 +379,27 @@ body.noscroll { overflow: hidden; }
 .tiny { font-size: .75rem; margin-top: 14px; }
 .tiny a { color: var(--sky); }
 
+/* Nutrition en fiches : conseils courts dépliables, pastilles de macros par repas, étapes numérotées. */
+.tiprows { margin: 6px 0 0; }
+.tiprow { border-bottom: 1px solid var(--line); }
+.tiprow:last-child { border-bottom: 0; }
+.tiprow summary, .tiprow .sum { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-weight: 700; cursor: pointer; list-style: none; }
+.tiprow summary::-webkit-details-marker { display: none; }
+.tiprow summary::after { content: '›'; margin-left: auto; color: var(--muted); font-size: 1.3rem; transition: transform .15s; }
+.tiprow[open] summary::after { transform: rotate(90deg); }
+.tiprow .fi { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--card2); flex: 0 0 auto; }
+.tiprow p { margin: 0 0 10px 44px; color: var(--muted); font-size: .92rem; }
+.tiprow.bad summary span:not(.fi) { color: #ff5c7f; } .tiprow.warn summary span:not(.fi) { color: var(--gold); } .tiprow.ok summary span:not(.fi), .tiprow.ok .sum span:not(.fi) { color: var(--ok); }
+.mchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.mchip { padding: 4px 10px; border-radius: 99px; background: var(--card2); font-size: .85rem; color: var(--muted); }
+.mchip b { color: var(--sky); font-size: .95rem; } .mchip.kcal b { color: var(--gold); }
+.nbar b.green { color: var(--ok); } .nbar b.gold { color: var(--gold); } .nbar b.red { color: #ff5c7f; }
+.nowrap { white-space: nowrap; }
+details.howto summary { cursor: pointer; font-weight: 700; }
+.steps { margin: 8px 0 4px; padding-left: 20px; } .steps li { margin: 6px 0; }
+.testrow .tvals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+details.hint summary { cursor: pointer; color: var(--sky); margin-top: 8px; }
+
 /* Aliments déjà mangés et plats enregistrés */
 .usual { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; margin-top: 6px; }
 .usual > span { margin-right: 6px; }
@@ -387,7 +408,7 @@ body.noscroll { overflow: hidden; }
 .psheet-box label { display: block; margin: 10px 0; font-weight: 600; }
 .psheet-box label input, .psheet-box label textarea { display: block; width: 100%; margin-top: 4px; font-weight: 400; }
 .psheet-box .seg { margin-top: 12px; }
-.warn { color: var(--red); }
+.errmsg { color: #ff5c7f; }
 #ds-text { font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 72px; }
 .usual .chip { min-height: 38px; padding: 6px 11px; font-size: .88rem; }
 .meal-tools .btn { white-space: nowrap; padding-left: 6px; padding-right: 6px; }
