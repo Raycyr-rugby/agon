@@ -777,13 +777,13 @@
   }
 
   const NUTRI_Q = [
-    { id: 'protein', q: 'Une source de protéines à chaque repas (viande, poisson, œufs, laitages, légumineuses) ?', tip: 'Viser 20-40 g de protéines par repas, 4 fois par jour.' },
-    { id: 'veg', q: 'Des fruits et légumes tous les jours (≥ 5 portions) ?', tip: 'Ajouter un fruit à chaque collation et des légumes à chaque repas principal.' },
-    { id: 'carbs', q: 'Des glucides (riz, pâtes, pommes de terre, pain) avant et après l\'entraînement ?', tip: 'Les glucides alimentent les sprints et la récupération : en manger dans les 2 h avant et après les séances.' },
-    { id: 'water', q: 'Au moins 2,5 L d\'eau par jour ?', tip: 'Viser 35-40 ml/kg par jour, plus 500 ml par heure d\'entraînement. Urine claire = bonne hydratation.' },
-    { id: 'breakfast', q: 'Un vrai petit-déjeuner ?', tip: 'Un petit-déjeuner avec protéines (œufs, skyr, fromage blanc) aide à atteindre l\'apport quotidien.' },
-    { id: 'alcohol', q: 'Alcool limité (au plus 1-2 fois par semaine, en petite quantité) ?', tip: 'L\'alcool après un match ralentit la récupération musculaire et dégrade le sommeil.' },
-    { id: 'processed', q: 'Peu de fast-food et de produits ultra-transformés ?', tip: 'Garder le fast-food comme exception : préparer des repas simples à l\'avance (batch cooking).' },
+    { id: 'protein', icon: '🍗', short: 'Protéines à chaque repas', q: 'Une source de protéines à chaque repas (viande, poisson, œufs, laitages, légumineuses) ?', tip: 'Viser 20-40 g de protéines par repas, 4 fois par jour.' },
+    { id: 'veg', icon: '🥦', short: 'Fruits et légumes', q: 'Des fruits et légumes tous les jours (≥ 5 portions) ?', tip: 'Ajouter un fruit à chaque collation et des légumes à chaque repas principal.' },
+    { id: 'carbs', icon: '🍚', short: 'Glucides autour des séances', q: 'Des glucides (riz, pâtes, pommes de terre, pain) avant et après l\'entraînement ?', tip: 'Les glucides alimentent les sprints et la récupération : en manger dans les 2 h avant et après les séances.' },
+    { id: 'water', icon: '💧', short: 'Hydratation', q: 'Au moins 2,5 L d\'eau par jour ?', tip: 'Viser 35-40 ml/kg par jour, plus 500 ml par heure d\'entraînement. Urine claire = bonne hydratation.' },
+    { id: 'breakfast', icon: '🥣', short: 'Petit-déjeuner', q: 'Un vrai petit-déjeuner ?', tip: 'Un petit-déjeuner avec protéines (œufs, skyr, fromage blanc) aide à atteindre l\'apport quotidien.' },
+    { id: 'alcohol', icon: '🍺', short: 'Alcool', q: 'Alcool limité (au plus 1-2 fois par semaine, en petite quantité) ?', tip: 'L\'alcool après un match ralentit la récupération musculaire et dégrade le sommeil.' },
+    { id: 'processed', icon: '🍔', short: 'Fast-food', q: 'Peu de fast-food et de produits ultra-transformés ?', tip: 'Garder le fast-food comme exception : préparer des repas simples à l\'avance (batch cooking).' },
   ];
 
   function nutritionAdvice(profile, dayType) {
@@ -793,8 +793,11 @@
     const c = carbsBy[dayType] || carbsBy.entrainement;
     const tips = [];
     const n = profile.nutrition || {};
-    NUTRI_Q.forEach(q => { if (n[q.id] === false) tips.push(q.tip); });
+    const items = [];
+    NUTRI_Q.forEach(q => { if (n[q.id] === false) { tips.push(q.tip); items.push({ icon: q.icon, title: q.short, text: q.tip }); } });
     if (profile.sex === 'femme') {
+      items.push({ icon: '🩸', title: 'Fer', text: 'Viande rouge, poisson, légumineuses, avec de la vitamine C au même repas. Faire doser la ferritine 1 à 2 fois par an : le déficit est fréquent chez les sportives.' });
+      if (profile.female && profile.female.irregular) items.push({ icon: '⚠️', title: 'Cycles irréguliers', text: 'Signe possible d’apport énergétique trop bas (RED-S). Mangez assez autour des entraînements et parlez-en à un médecin.' });
       tips.push('Fer : viande rouge, poisson, légumineuses, avec de la vitamine C au même repas. Faire doser la ferritine 1 à 2 fois par an : le déficit est fréquent chez les sportives.');
       if (profile.female && profile.female.irregular) tips.push('Cycles irréguliers ou absents : signe possible d’apport énergétique trop bas (RED-S). Mangez assez autour des entraînements et parlez-en à un médecin.');
     }
@@ -802,7 +805,10 @@
       protein: prot[0] + '-' + prot[1] + ' g de protéines par jour (1,6-2,2 g/kg)',
       carbs: Math.round(w * c[0]) + '-' + Math.round(w * c[1]) + ' g de glucides aujourd\'hui (' + c[0] + '-' + c[1] + ' g/kg)',
       water: String(Math.round(w * 0.037 * 10) / 10).replace('.', ',') + ' L d\'eau minimum, plus 0,5 L par heure d\'effort',
-      tips,
+      tips, items,
+      // Valeurs chiffrées séparées du texte, pour les fiches (une info par ligne).
+      protG: prot, carbsG: [Math.round(w * c[0]), Math.round(w * c[1])], carbsPerKg: c,
+      waterL: String(Math.round(w * 0.037 * 10) / 10).replace('.', ','),
       score: NUTRI_Q.filter(q => n[q.id] === true).length,
     };
   }
