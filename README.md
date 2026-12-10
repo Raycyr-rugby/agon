@@ -23,6 +23,8 @@ Ouvrir ensuite http://localhost:8765.
 | `js/cloud.js` | Compte, synchronisation, équipes, documents et fichiers (Supabase) |
 | `js/photos.js` | Photo du bandeau « Aujourd'hui » pour chaque sport (Unsplash, Licence Unsplash) |
 | `js/i18n.js`, `js/i18n/en.js` | Traductions : `t('texte français')` rend le texte dans la langue choisie ; la clé est le texte français, la traduction anglaise est dans `en.js` (si elle manque, le français s'affiche). `RC.i18n.missing()` dans la console liste les textes affichés sans traduction |
+| `js/i18n/en-app.js` | Traductions anglaises de tous les écrans et des messages du moteur (`_t()` dans le code = même fonction que `t()`) |
+| `js/i18n/en-exercises.js` | Bibliothèque d'exercices en anglais, par identifiant ; appliquée au chargement si la langue est l'anglais (`js/exercises.js` reste en français) |
 | `js/settings.js` | Paramètres (langue, compte, rôle, installation, données, à propos), questions fréquentes, contact et « Donner mon avis » |
 | `sw.js` | Fonctionnement hors ligne. Changer `CACHE` à chaque mise à jour |
 
@@ -101,6 +103,7 @@ Femmes : bloc « prévention genou » (réceptions, risque de LCA plus élevé),
 
 ## Paramètres, aide et langue
 - Roue ⚙️ en haut du Profil (joueur et préparateur) : **Paramètres** = langue (français / anglais), compte, rôle, installation, données (export, import, effacement), aide et contact, à propos (version).
+- Changer de langue recharge l'app (les listes calculées au démarrage suivent la langue). Les données enregistrées (types de blessure, plats…) restent en français et sont traduites à l'affichage.
 - Langue : au premier lancement, celle du téléphone ; ensuite le choix fait dans Paramètres (gardé dans `localStorage`, clé `agon.lang`). Dates et heures suivent la langue.
 - **Questions fréquentes** : liste dans `js/settings.js` (`FAQ`), traduction dans `js/i18n/en.js`.
 - **Donner mon avis** : avec un compte, l'avis est enregistré dans la table Supabase `feedback` (insertion seule, lecture dans le tableau de bord Supabase → Table Editor). Sans compte ou en cas d'échec : e-mail prérempli vers l'adresse `contact` de `js/config.js`.

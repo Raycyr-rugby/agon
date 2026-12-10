@@ -6,18 +6,19 @@
  *   séances reportées, annulées (avec la raison) ou remplacées.
  * Jamais partagé : e-mail, commentaires, repas, suivi du cycle, grossesse, sommeil détaillé, pièces jointes. */
 (function () {
+  const _t = window.RC && window.RC.t ? window.RC.t : (x => x); // traduction (js/i18n.js)
   const RC = window.RC = window.RC || {};
 
   function typeLabel(state, key) {
-    if (key === 'TEAM') return 'Entraînement d’équipe';
-    if (key === 'MATCH') return 'Match';
+    if (key === 'TEAM') return _t('Entraînement d’équipe');
+    if (key === 'MATCH') return _t('Match');
     if (String(key).startsWith('LIBRE:')) {
       const l = (state.logs || []).find(x => x.type === key);
-      return l ? 'Séance libre : ' + (l.label || l.title || 'autre activité') : 'Séance libre';
+      return l ? _t('Séance libre : ') + (l.label || l.title || _t('autre activité')) : _t('Séance libre');
     }
     if (String(key).startsWith('IMPORT:')) {
       const ps = ((state.profile.program || {}).sessions || [])[Number(String(key).slice(7))];
-      return ps ? ps.title : 'Séance du programme';
+      return ps ? ps.title : _t('Séance du programme');
     }
     return RC.TYPES[key] ? RC.TYPES[key].label : key;
   }
@@ -74,7 +75,7 @@
       maxes: { squat: RC.currentMax(state, 'squat') || null, bench: RC.currentMax(state, 'bench') || null, deadlift: RC.currentMax(state, 'deadlift') || null, pullups: p.maxes && p.maxes.pullups || null },
       tests: (state.tests || []).slice().sort((a, b) => a.date.localeCompare(b.date)).slice(-60).map(t => ({ test: t.test, value: t.value, date: t.date })),
       injuries: RC.activeInjuries(p).map(i => ({ label: RC.injLabel(i), zone: i.zone, stage: i.stage, pain: i.pain, temp: !!i.temp, until: i.until || null, since: i.since || null })),
-      program: pr.active && (pr.sessions || []).length ? { team: !!(pr.source && pr.source.docId), title: pr.source ? pr.source.title : 'Programme personnel', docId: pr.source ? pr.source.docId : null } : null,
+      program: pr.active && (pr.sessions || []).length ? { team: !!(pr.source && pr.source.docId), title: pr.source ? pr.source.title : _t('Programme personnel'), docId: pr.source ? pr.source.docId : null } : null,
     };
   }
 
@@ -86,15 +87,15 @@
     const D = RC.D, out = [];
     if (!s) return out;
     const last = (s.readiness || []).slice(-1)[0];
-    if (last && D.diff(D.today(), last.date) <= 1 && last.level === 'bas') out.push({ level: 'red', text: 'Forme basse (' + last.score + '/100)' });
-    else if (last && D.diff(D.today(), last.date) <= 1 && last.level === 'moyen') out.push({ level: 'warn', text: 'Forme moyenne (' + last.score + '/100)' });
-    if (s.load && s.load.level === 'pic') out.push({ level: 'red', text: 'Charge en pic (× ' + Number(s.load.ratio).toFixed(1).replace('.', ',') + ')' });
-    else if (s.load && s.load.level === 'hausse') out.push({ level: 'warn', text: 'Charge en hausse' });
-    (s.injuries || []).forEach(i => out.push({ level: i.stage === 'aigu' || i.pain >= 6 ? 'red' : 'warn', text: (i.temp ? 'Zone ménagée : ' : 'Blessure : ') + i.label + ' (' + i.pain + '/10)' }));
+    if (last && D.diff(D.today(), last.date) <= 1 && last.level === 'bas') out.push({ level: 'red', text: _t('Forme basse (') + last.score + '/100)' });
+    else if (last && D.diff(D.today(), last.date) <= 1 && last.level === 'moyen') out.push({ level: 'warn', text: _t('Forme moyenne (') + last.score + '/100)' });
+    if (s.load && s.load.level === 'pic') out.push({ level: 'red', text: _t('Charge en pic (× ') + Number(s.load.ratio).toFixed(1).replace('.', ',') + ')' });
+    else if (s.load && s.load.level === 'hausse') out.push({ level: 'warn', text: _t('Charge en hausse') });
+    (s.injuries || []).forEach(i => out.push({ level: i.stage === 'aigu' || i.pain >= 6 ? 'red' : 'warn', text: (i.temp ? _t('Zone ménagée : ') : _t('Blessure : ')) + i.label + ' (' + i.pain + '/10)' }));
     const recentPain = (s.sessions || []).filter(x => D.diff(D.today(), x.date) <= 7 && x.maxPain >= 6)[0];
-    if (recentPain) out.push({ level: 'red', text: 'Douleur ' + recentPain.maxPain + '/10 le ' + D.nice(recentPain.date, { day: 'numeric', month: 'short' }) });
+    if (recentPain) out.push({ level: 'red', text: _t('Douleur ') + recentPain.maxPain + _t('/10 le ') + D.nice(recentPain.date, { day: 'numeric', month: 'short' }) });
     const lastSess = (s.sessions || [])[0];
-    if (!lastSess || D.diff(D.today(), lastSess.date) > 7) out.push({ level: 'gray', text: lastSess ? 'Aucune séance depuis ' + D.diff(D.today(), lastSess.date) + ' jours' : 'Aucune séance récente' });
+    if (!lastSess || D.diff(D.today(), lastSess.date) > 7) out.push({ level: 'gray', text: lastSess ? _t('Aucune séance depuis {n} jours', { n: D.diff(D.today(), lastSess.date) }) : _t('Aucune séance récente') });
     return out;
   }
 

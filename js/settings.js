@@ -5,7 +5,7 @@
 (function () {
   const RC = window.RC = window.RC || {};
   const t = RC.t;
-  const VERSION = '19'; // garder égal au numéro de CACHE dans sw.js (agon-v19)
+  const VERSION = '22'; // garder égal au numéro de CACHE dans sw.js (agon-v22)
   const CONTACT = (window.AGON_CONFIG || {}).contact || '';
   let C = null; // outils fournis par app.js
   const fb = { kind: 'idee', rating: 0, message: '', contactOk: false, sending: false };
@@ -132,7 +132,8 @@
   /* ---------- Actions (data-action commençant par « s- ») ---------- */
   function action(a, b) {
     const ta = document.getElementById('fb-msg'); if (ta) fb.message = ta.value;
-    if (a === 's-lang') { RC.i18n.set(b.dataset.lang); C.render(); C.toast(t('Langue : {l}', { l: RC.i18n.LANGS[b.dataset.lang].label })); }
+    // Changement de langue : on recharge l'app pour que tous les textes (y compris ceux calculés au démarrage) suivent.
+    if (a === 's-lang') { if (b.dataset.lang === RC.i18n.lang) return; RC.i18n.set(b.dataset.lang); try { sessionStorage.setItem('agon.tab', 'settings'); } catch (e) { /* rien */ } location.reload(); }
     else if (a === 's-feedback') { const u = C.ui(); u.fbFrom = u.tab; C.go('feedback'); }
     else if (a === 's-fb-kind') { fb.kind = b.dataset.kind; C.render(); }
     else if (a === 's-fb-rate') { const n = Number(b.dataset.n); fb.rating = fb.rating === n ? 0 : n; C.render(); }

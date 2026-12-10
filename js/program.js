@@ -8,6 +8,7 @@
  *  - Tableau CSV (export Excel) : colonnes semaine ; jour ; séance ; exercice ; séries ; répétitions ; charge ; notes
  */
 (function () {
+  const _t = window.RC && window.RC.t ? window.RC.t : (x => x); // traduction (js/i18n.js)
   const RC = window.RC, D = RC.D, EXO = RC.EXO;
 
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -82,7 +83,7 @@
   };
   const INDEX = (function () {
     const list = [];
-    RC.EXOS.forEach(e => list.push([key(e.name.replace(/\(.*?\)/g, '')), e.id]));
+    RC.EXOS.forEach(e => { list.push([key(e.name.replace(/\(.*?\)/g, '')), e.id]); if (e.nameFr) list.push([key(e.nameFr.replace(/\(.*?\)/g, '')), e.id]); });
     Object.keys(ALIASES).forEach(id => ALIASES[id].forEach(a => list.push([key(a), id])));
     return list.filter(x => x[0]).sort((a, b) => b[0].length - a[0].length);
   })();
@@ -127,10 +128,10 @@
         || (/^(s[ée]ance|jour|day|session)\s*\w+/i.test(line) && !/\d+\s*[x×]/.test(line) ? [null, line] : null);
       if (hdr) {
         const title = hdr[1].trim();
-        cur = { week, dow: dayIndex(title), title: title.replace(/^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s*[-–:]?\s*/i, '') || title, items: [] };
+        cur = { week, dow: dayIndex(title), title: title.replace(/^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s*[-–:]?\s*/i, '') || title, items: [] };
         sessions.push(cur); return;
       }
-      if (!cur) { cur = { week, dow: null, title: 'Séance', items: [] }; sessions.push(cur); }
+      if (!cur) { cur = { week, dow: null, title: _t('Séance'), items: [] }; sessions.push(cur); }
       const it = parseItem(line); if (it) cur.items.push(it);
     });
     return sessions.filter(s => s.items.length);
@@ -153,7 +154,7 @@
       cols.forEach((k, i) => { if (k) r[k] = c[i] || ''; });
       if (!r.name) return;
       const key = (r.week || '') + '|' + (r.day || '') + '|' + (r.title || '');
-      if (!map.has(key)) map.set(key, { week: r.week ? Number(r.week) : null, dow: dayIndex(r.day || ''), title: r.title || r.day || 'Séance', items: [] });
+      if (!map.has(key)) map.set(key, { week: r.week ? Number(r.week) : null, dow: dayIndex(r.day || ''), title: r.title || r.day || _t('Séance'), items: [] });
       const txt = r.name + (r.sets ? ' : ' + r.sets + 'x' + (r.reps || '') : '') + (r.load ? ' @ ' + r.load + (/kg|%/.test(r.load) ? '' : ' kg') : '') + (r.note ? ' ' + r.note : '');
       const it = parseItem(txt); if (it) map.get(key).items.push(it);
     });
@@ -213,14 +214,14 @@
     const w = [];
     if (!sess) return w;
     const allow = RC.allowedLoads(state.profile);
-    if (day.toNext === 1 && isHeavy(sess)) w.push('Séance lourde la veille d’un match : à déplacer ou à alléger (garder 2-3 sauts et sprints courts).');
-    if (day.toNext === 2 && sess.items.some(i => i.exoId === 'nordic')) w.push('Nordic à J-2 du match : les courbatures peuvent gêner le sprint. Placer les Nordic à MD-4 ou plus tôt.');
-    if (day.fromPrev === 1 && isHeavy(sess)) w.push('Séance lourde le lendemain du match : préférer la récupération active.');
-    if (day.team && sess.items.some(i => i.exoId && EXO[i.exoId].cat === 'vitesse')) w.push('Sprints le même jour que l’entraînement d’équipe : vérifier le volume total de sprint.');
+    if (day.toNext === 1 && isHeavy(sess)) w.push(_t('Séance lourde la veille d’un match : à déplacer ou à alléger (garder 2-3 sauts et sprints courts).'));
+    if (day.toNext === 2 && sess.items.some(i => i.exoId === 'nordic')) w.push(_t('Nordic à J-2 du match : les courbatures peuvent gêner le sprint. Placer les Nordic à MD-4 ou plus tôt.'));
+    if (day.fromPrev === 1 && isHeavy(sess)) w.push(_t('Séance lourde le lendemain du match : préférer la récupération active.'));
+    if (day.team && sess.items.some(i => i.exoId && EXO[i.exoId].cat === 'vitesse')) w.push(_t('Sprints le même jour que l’entraînement d’équipe : vérifier le volume total de sprint.'));
     sess.items.forEach(i => {
       if (!i.exoId) return;
       const c = RC.injuryConflict(EXO[i.exoId], allow, state.profile);
-      if (c.length) w.push(EXO[i.exoId].name + ' : déconseillé (' + c.join(', ') + ').');
+      if (c.length) w.push(EXO[i.exoId].name + _t(' : déconseillé (') + c.join(', ') + ').');
     });
     return w;
   }
@@ -248,7 +249,7 @@
       if (!exo) out.unknown = true;
       else {
         const c = RC.injuryConflict(exo, allow, profile);
-        if (c.length) { const s = substitute(state, exo); out.flag = 'Déconseillé (' + c.join(', ') + ')' + (s ? ' → remplacer par ' + s.name : ' → à retirer'); out.subId = s && s.id; }
+        if (c.length) { const s = substitute(state, exo); out.flag = _t('Déconseillé (') + c.join(', ') + ')' + (s ? _t(' → remplacer par ') + s.name : _t(' → à retirer')); out.subId = s && s.id; }
       }
       items.push(out);
     });
@@ -262,21 +263,21 @@
     // Ajoute la première option compatible avec les blessures.
     const add = (ids, text, why) => {
       const id = [].concat(ids).find(x => EXO[x] && !RC.injuryConflict(EXO[x], allow, profile).length);
-      if (id) items.push({ block: 'Compléments proposés par l’app', id, rx: { text }, role: 'prev', why });
+      if (id) items.push({ block: _t('Compléments proposés par l’app'), id, rx: { text }, role: 'prev', why });
     };
     const emph = RC.emphasis(profile);
     if (sess === firstLower && !['nordic', 'ham_slider', 'sl_rdl', 'rdl'].some(id => weekIds.has(id)) && day.toNext !== 1 && day.toNext !== 2)
-      add('nordic', '2 × 4', 'Aucun travail excentrique des ischios cette semaine : le Nordic réduit le risque de lésion.');
+      add('nordic', '2 × 4', _t('Aucun travail excentrique des ischios cette semaine : le Nordic réduit le risque de lésion.'));
     if (sess === firstUpper && ![...weekIds].some(id => id && EXO[id].cat === 'cou'))
-      add(emph.cou >= 2 ? ['neck_iso_band', 'neck_iso_manual', 'chin_tuck'] : ['neck_iso_manual', 'chin_tuck'], '4 directions × 3 × 10 s', 'Pas de travail du cou cette semaine : important pour les plaquages et les rucks.');
+      add(emph.cou >= 2 ? ['neck_iso_band', 'neck_iso_manual', 'chin_tuck'] : ['neck_iso_manual', 'chin_tuck'], _t('4 directions × 3 × 10 s'), _t('Pas de travail du cou cette semaine : important pour les plaquages et les rucks.'));
     if (emph.genou && sess === firstLower && !weekIds.has('landing_drill') && !weekIds.has('sl_hop_stick'))
-      add('landing_drill', '3 × 5 réceptions', 'Prévention du ligament croisé : travail de réception conseillé chez les joueuses.');
+      add('landing_drill', _t('3 × 5 réceptions'), _t('Prévention du ligament croisé : travail de réception conseillé chez les joueuses.'));
     // Soins des blessures : 3 exercices clés par blessure.
     RC.activeInjuries(profile).forEach(inj => {
       if (RC.hasKine(inj)) { RC.kineItems(inj).forEach(it => items.push(it)); return; }
       (((RC.REHAB[inj.zone] || {})[inj.stage]) || []).slice(0, 3).forEach(([id, text]) => {
         if (items.some(i => i.id === id)) return;
-        items.push({ block: 'Soins : ' + RC.injLabel(inj), id, rx: { text }, rehab: true });
+        items.push({ block: _t('Soins : ') + RC.injLabel(inj), id, rx: { text }, rehab: true });
       });
     });
     return { type: 'IMPORT', label: sess.title, icon: '📋', place: profile.gym ? 'salle' : 'maison', minutes: profile.sessionMinutes || 60, items, notes, phase: ctx.phase, deload: false, imported: true };
