@@ -695,7 +695,52 @@
         }
       });
     }
+    applyChanges(state, plan);
     return { ctx, days: plan, missing };
+  }
+
+  /* ================= SEMAINE MODULABLE : REPORTS, ANNULATIONS, SÉANCES LIBRES ================= */
+  // state.changes['date|clé'] = { act: 'move', to } | { act: 'cancel', reason } | { act: 'replace', log }
+  // La clé désigne la séance prévue par le plan (date d'origine). Les séances libres sont des bilans de type « LIBRE:… ».
+  const sKey = s => (s.type === 'IMPORT' ? 'IMPORT:' + s.idx : s.type);
+  const CANCEL_REASONS = [
+    ['fatigue', 'Fatigue', '😴'], ['blessure', 'Blessure / douleur', '🩹'], ['malade', 'Malade', '🤒'],
+    ['temps', 'Pas le temps', '⏱️'], ['meteo', 'Météo', '🌧️'], ['autre', 'Autre', '…'],
+  ];
+  // Une annulation excuse la séance (ne compte pas comme manquée) en mode cool, ou pour blessure / maladie.
+  const excused = (profile, reason) => (profile.trainMode || 'soft') !== 'hard' || reason === 'blessure' || reason === 'malade';
+  function applyChanges(state, plan) {
+    const ch = state.changes || {};
+    plan.forEach(d => { d.cancelled = []; d.replaced = []; d.free = []; });
+    const byDate = Object.fromEntries(plan.map(d => [d.date, d]));
+    // 1. Reports : la séance quitte son jour d'origine et rejoint le jour choisi (même semaine).
+    plan.forEach(d => {
+      d.sessions = d.sessions.filter(s => {
+        const c = ch[d.date + '|' + sKey(s)];
+        if (!c || c.act !== 'move' || !byDate[c.to] || c.to === d.date) return true;
+        byDate[c.to].sessions.push(Object.assign({}, s, { movedFrom: d.date }));
+        return false;
+      });
+    });
+    // 2. Annulations et remplacements (sur la place actuelle de la séance).
+    plan.forEach(d => {
+      d.sessions = d.sessions.filter(s => {
+        const c = ch[d.date + '|' + sKey(s)];
+        if (!c || c.act === 'move') return true;
+        const x = Object.assign({}, s, { change: c });
+        if (c.act === 'cancel') { x.excused = excused(state.profile, c.reason); d.cancelled.push(x); return false; }
+        if (c.act === 'replace') { d.replaced.push(x); return false; }
+        return true;
+      });
+    });
+    // 3. Séances libres notées (en plus ou à la place d'une séance prévue).
+    (state.logs || []).forEach(l => { if (String(l.type).startsWith('LIBRE:') && byDate[l.date]) byDate[l.date].free.push(l); });
+  }
+  // Séances prévues comptées dans l'assiduité : prévues + remplacées + annulées non excusées.
+  function plannedCount(days) {
+    return days.reduce((a, d) => a + d.sessions.filter(s => !s.optional).length
+      + (d.replaced || []).filter(s => !s.optional).length
+      + (d.cancelled || []).filter(s => !s.optional && !s.excused).length, 0);
   }
 
   /* ================= BILANS : DOULEURS SIGNALÉES ET CHARGE ================= */
@@ -822,6 +867,6 @@
   Object.assign(RC, {
     ZONES, ZONE, INJURY_TYPES, STAGES, STAGE, LEVELS, LEVEL_MIGRATION, POSITIONS, POSITION, TESTS, PHASES, TYPES, NUTRI_Q,
     emphasis, currentMax, lastUsed, epley, allowedLoads, activeInjuries, injLabel, weekContext,
-    planWeek, buildSession, readiness, painFlags, painReports, sessionLoad, trainingLoad, nutritionAdvice, sleepAdvice, REHAB, FREQ, kineItems, hasKine, parseKineNotes, injuryConflict, scoreDay, equipSet, canUse,
+    planWeek, plannedCount, CANCEL_REASONS, buildSession, readiness, painFlags, painReports, sessionLoad, trainingLoad, nutritionAdvice, sleepAdvice, REHAB, FREQ, kineItems, hasKine, parseKineNotes, injuryConflict, scoreDay, equipSet, canUse,
   });
 })();

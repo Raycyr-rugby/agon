@@ -2,7 +2,8 @@
  * et lecture de ce résumé côté préparateur (alertes).
  * Partagé : prénom, postes, niveau, poids ; forme du jour (score) ; séances des 6 dernières semaines (type, effort,
  *   durée, ressenti, douleur maximale) ; charge d'entraînement ; assiduité ; charges max estimées ; tests ; blessures
- *   et zones ménagées (zone, stade, douleur) ; programme suivi ; prochain match.
+ *   et zones ménagées (zone, stade, douleur) ; programme suivi ; prochain match ; en mode exigeant seulement,
+ *   séances reportées, annulées (avec la raison) ou remplacées.
  * Jamais partagé : e-mail, commentaires, repas, suivi du cycle, grossesse, sommeil détaillé, pièces jointes. */
 (function () {
   const RC = window.RC = window.RC || {};
@@ -10,6 +11,10 @@
   function typeLabel(state, key) {
     if (key === 'TEAM') return 'Entraînement d’équipe';
     if (key === 'MATCH') return 'Match';
+    if (String(key).startsWith('LIBRE:')) {
+      const l = (state.logs || []).find(x => x.type === key);
+      return l ? 'Séance libre : ' + (l.label || l.title || 'autre activité') : 'Séance libre';
+    }
     if (String(key).startsWith('IMPORT:')) {
       const ps = ((state.profile.program || {}).sessions || [])[Number(String(key).slice(7))];
       return ps ? ps.title : 'Séance du programme';
@@ -28,7 +33,7 @@
     const sessions = (state.logs || []).filter(l => l.date >= since).sort((a, b) => b.date.localeCompare(a.date)).map(l => {
       const pains = (l.pains || []).map(x => x.level).concat(Object.values(l.pain || {}).map(Number)).filter(v => !isNaN(v));
       return {
-        date: l.date, type: String(l.type).startsWith('IMPORT:') ? 'IMPORT' : l.type, label: typeLabel(state, l.type),
+        date: l.date, type: String(l.type).startsWith('IMPORT:') ? 'IMPORT' : String(l.type).startsWith('LIBRE:') ? 'LIBRE' : l.type, label: typeLabel(state, l.type),
         rpe: l.rpe || null, minutes: l.minutes != null ? l.minutes : null, feel: l.feel || null, part: l.part || null,
         maxPain: pains.length ? Math.max(...pains) : 0,
         painZones: (l.pains || []).filter(x => x.level >= 4).map(x => RC.ZONE[x.zone] ? RC.ZONE[x.zone].label : x.zone),
@@ -41,10 +46,20 @@
       const wp = RC.planWeek(state, mon);
       if (state.createdAt && wp.ctx.sunday < state.createdAt) continue;
       adherence.push({
-        mon, planned: wp.days.reduce((a, d) => a + d.sessions.filter(s => !s.optional).length, 0),
+        mon, planned: RC.plannedCount(wp.days),
         done: (state.logs || []).filter(l => l.type !== 'TEAM' && l.type !== 'MATCH' && l.date >= mon && l.date <= wp.ctx.sunday).length,
       });
     }
+    // Reports, annulations et remplacements : partagés seulement en mode exigeant (choix du joueur).
+    const changes = p.trainMode === 'hard' ? Object.keys(state.changes || {}).map(k => {
+      const c = state.changes[k], [date, key] = k.split('|');
+      if (date < since) return null;
+      const x = { date, label: typeLabel(state, key), act: c.act };
+      if (c.act === 'move') x.to = c.to;
+      if (c.act === 'cancel') x.reason = c.reason || null;
+      if (c.act === 'replace') x.by = typeLabel(state, c.log);
+      return x;
+    }).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30) : null;
     const tl = RC.trainingLoad(state, today);
     const ctx = RC.weekContext(state, D.monday(today));
     const pr = p.program || {};
@@ -55,7 +70,7 @@
       phase: ctx.phase, nextMatch: ctx.next ? { date: ctx.next.date, type: ctx.next.type, label: ctx.next.label || '' } : null,
       readiness, sessions,
       load: { ratio: tl.ratio, level: tl.level, acute: tl.acute, chronic: tl.chronic, weeks: tl.weeks },
-      adherence,
+      adherence, mode: p.trainMode === 'hard' ? 'hard' : 'soft', changes,
       maxes: { squat: RC.currentMax(state, 'squat') || null, bench: RC.currentMax(state, 'bench') || null, deadlift: RC.currentMax(state, 'deadlift') || null, pullups: p.maxes && p.maxes.pullups || null },
       tests: (state.tests || []).slice().sort((a, b) => a.date.localeCompare(b.date)).slice(-60).map(t => ({ test: t.test, value: t.value, date: t.date })),
       injuries: RC.activeInjuries(p).map(i => ({ label: RC.injLabel(i), zone: i.zone, stage: i.stage, pain: i.pain, temp: !!i.temp, until: i.until || null, since: i.since || null })),
