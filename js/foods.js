@@ -324,9 +324,25 @@
   }
 
   // Séparer un repas en éléments : virgules (pas les décimales), retours à la ligne, « et », « avec », « + ».
-  function parseMeal(text) {
-    if (!text || !text.trim()) return [];
-    return text.split(/\n|;|\+|,(?!\d)| et (?!demi)| avec | & /i).map(s => s.trim()).filter(Boolean).flatMap(parseItem);
+  const splitMeal = text => (text && text.trim()) ? text.split(/\n|;|\+|,(?!\d)| et (?!demi)| avec | & /i).map(s => s.trim()).filter(Boolean) : [];
+  function parseMeal(text) { return splitMeal(text).flatMap(parseItem); }
+
+  // Multiplier les quantités d'un texte de repas (plat enregistré pris en plus grande ou plus petite portion).
+  // On garde l'écriture de l'utilisateur : « 2 œufs » ×1,5 → « 3 œufs », « riz 200g » ×0,5 → « riz 100g ».
+  const fmt = n => String(Math.round(n * 100) / 100).replace('.', ',');
+  const NUM_RE = '(\\d+(?:[.,]\\d+)?|\\d+\\/\\d+|½|une?|deux|trois|quatre|cinq|six|sept|huit|dix|demie?)';
+  function scaleMeal(text, m) {
+    if (!(m > 0) || m === 1) return splitMeal(text).join(', ');
+    return splitMeal(text).map(chunk => {
+      // « pâtes bolognaise » = deux aliments : seule la première quantité serait multipliée, on écrit chacun en grammes.
+      const items = parseItem(chunk);
+      if (items.length > 1 && !items.some(i => i.unknown)) return items.map(i => `${Math.round(i.grams * m)} g ${i.name}`).join(', ');
+      const lead = new RegExp('^' + NUM_RE + '(?=\\s|[a-zA-Z]|$)', 'i').exec(chunk);
+      if (lead) return fmt(toNum(lead[1].toLowerCase()) * m) + chunk.slice(lead[0].length);
+      const tail = /(^|\s)(x ?)?(\d+(?:[.,]\d+)?)(\s?[a-zA-Z.]*)$/.exec(chunk);
+      if (tail) return chunk.slice(0, tail.index) + tail[1] + (tail[2] || '') + fmt(toNum(tail[3]) * m) + tail[4];
+      return fmt(m) + ' ' + chunk;
+    }).join(', ');
   }
 
   function totals(items) {
@@ -374,5 +390,5 @@
     return out;
   }
 
-  RC.food = { FOODS, BY_ID, MEALS, parseMeal, parseItem, totals, targets, advice, norm, key, setProducts };
+  RC.food = { FOODS, BY_ID, MEALS, parseMeal, parseItem, splitMeal, scaleMeal, totals, targets, advice, norm, key, setProducts };
 })();

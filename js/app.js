@@ -1543,14 +1543,15 @@
     ]);
   }
 
-  function mealResult(items) {
+  function mealResult(items, meal) {
     if (!items.length) return '';
     const t = FD.totals(items);
     return `<ul class="fitems">${items.map(i => i.unknown
       ? `<li class="unk"><span>❓ ${h(i.raw)}</span><span class="small">non reconnu</span></li>`
       : `<li><span>${i.product ? '🏷️ ' : ''}${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small nowrap">${i.kcal} kcal</span></li>`).join('')}</ul>
       ${macroChips(t)}
-      ${items.some(i => i.unknown) ? '<p class="hint">Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.</p>' : ''}`;
+      ${items.some(i => i.unknown) ? '<p class="hint">Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.</p>' : ''}
+      ${meal && items.some(i => !i.unknown) ? `<button class="link small" data-action="dish-save" data-meal="${meal}">⭐ Enregistrer ce repas comme plat</button>` : ''}`;
   }
 
   function foodTotalHtml(date) {
@@ -1586,12 +1587,14 @@
       <details class="card info small howto"><summary>Comment ça marche ?</summary><ol class="steps">
         <li><b>Écris ce que tu as mangé</b>, avec une quantité si tu la connais : « 2 œufs », « 150 g de riz ».</li>
         <li><b>📷 Scanne</b> un produit emballé pour avoir les valeurs exactes de l’étiquette.</li>
+        <li><b>⭐ Gagne du temps</b> : touche un aliment déjà mangé, ou ajoute un de tes plats enregistrés.</li>
         <li><b>Regarde le total</b> en bas : vert = dans ta cible.</li></ol>
         <p class="hint">Sans quantité, l’app compte une portion moyenne. Valeurs estimées.</p></details>
       ${FD.MEALS.map(([k, label, ex]) => `<div class="card meal"><h2>${label}</h2>
         <textarea data-meal="${k}" rows="2" placeholder="Ex. : ${h(ex)}">${h(m[k] || '')}</textarea>
-        <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 Scanner</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 Chercher</button></div>
-        <div id="meal-res-${k}">${mealResult(FD.parseMeal(m[k]))}</div></div>`).join('')}
+        ${usualHtml(k, date)}
+        <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 Scanner</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 Chercher</button><button class="btn secondary small" data-action="dish-list" data-meal="${k}">⭐ Plats</button></div>
+        <div id="meal-res-${k}">${mealResult(FD.parseMeal(m[k]), k)}</div></div>`).join('')}
       <div class="card"><h2>Total de la journée</h2><div id="food-total">${foodTotalHtml(date)}</div></div>
       <details class="card"><summary>Aliments reconnus (${FD.FOODS.length})</summary><p class="small muted">${FD.FOODS.map(f => h(f.name)).join(' · ')}</p>
         <p class="hint">Unités comprises : g, kg, ml, cl, dl, l, cs (cuillère à soupe), cc (cuillère à café), tranche, bol, verre, tasse, assiette, poignée, portion, pot, part, pièce, carré, boule, dose, canette, bouteille. « petit » et « grand / gros » ajustent la portion.</p></details>
@@ -1606,11 +1609,47 @@
     day[t.dataset.meal] = t.value;
     if (!t.value.trim()) delete day[t.dataset.meal];
     if (!Object.keys(day).length) delete state.food[date];
-    document.getElementById('meal-res-' + t.dataset.meal).innerHTML = mealResult(FD.parseMeal(t.value));
+    document.getElementById('meal-res-' + t.dataset.meal).innerHTML = mealResult(FD.parseMeal(t.value), t.dataset.meal);
     document.getElementById('food-total').innerHTML = foodTotalHtml(date);
     clearTimeout(foodSaveTimer); foodSaveTimer = setTimeout(save, 400);
   }
 
+
+  /* ================= ALIMENTS HABITUELS ================= */
+  // Les aliments déjà notés sont retrouvés dans l'historique du journal (rien de plus à stocker) :
+  // ceux de ce repas d'abord, puis les plus fréquents et les plus récents, avec la dernière quantité écrite.
+  function usualFoods(meal, date) {
+    const inMeal = new Set(FD.parseMeal(dayMeals(date)[meal]).map(i => i.food).filter(Boolean));
+    const seen = {}, week = D.add(date, -7);
+    Object.keys(state.food || {}).filter(d => d !== date).sort().reverse().slice(0, 120).forEach(d => {
+      FD.MEALS.forEach(([k]) => FD.splitMeal((state.food[d] || {})[k]).forEach(chunk => {
+        const items = FD.parseItem(chunk);
+        if (!items.length || items.some(i => i.unknown) || items.every(i => inMeal.has(i.food))) return;
+        const id = items.map(i => i.food).join('+');
+        const o = seen[id] = seen[id] || { raw: chunk, n: 0, here: 0, last: d };
+        o.n++; if (k === meal) o.here++;
+      }));
+    });
+    const score = o => o.here * 3 + o.n + (o.last >= week ? 2 : 0);
+    const all = Object.values(seen).sort((a, b) => score(b) - score(a) || b.last.localeCompare(a.last));
+    // Peu de pastilles pour rester lisible : celles de ce repas, complétées par les plus fréquentes si besoin.
+    const here = all.filter(o => o.here).slice(0, 6);
+    return here.length >= 3 ? here : here.concat(all.filter(o => !o.here).slice(0, 4 - here.length));
+  }
+  function usualHtml(meal, date) {
+    const list = usualFoods(meal, date);
+    if (!list.length) return '';
+    return `<div class="usual"><span class="small muted">Déjà mangés :</span>${list.map(o => `<button class="chip" data-action="usual-add" data-meal="${meal}" data-raw="${h(o.raw)}">+ ${h(o.raw)}</button>`).join('')}</div>`;
+  }
+  // Ajouter du texte à la fin d'un repas du jour affiché.
+  function appendToMeal(meal, text) {
+    const date = ui.foodDate || D.today();
+    state.food = state.food || {};
+    const day = state.food[date] = state.food[date] || {};
+    const cur = (day[meal] || '').replace(/[\s,]+$/, '');
+    day[meal] = cur ? `${cur}, ${text}` : text;
+    save();
+  }
 
   /* ================= PRODUITS SCANNÉS (Open Food Facts) ================= */
   // Fenêtre par-dessus « Mes repas » : scanner, chercher par nom, choisir la quantité.
@@ -1625,8 +1664,8 @@
   const fmtN = n => String(Math.round(n * 100) / 100).replace('.', ',');
   const myProducts = () => Object.values(state.products || {}).sort((a, b) => (b.uses || 0) - (a.uses || 0) || String(b.last).localeCompare(String(a.last)));
 
-  function openProducts(meal, view) {
-    ps = { meal, view, q: '', results: null, msg: '' };
+  function openProducts(meal, view, extra) {
+    ps = Object.assign({ meal, view, q: '', results: null, msg: '' }, extra || {});
     sheet.hidden = false; document.body.classList.add('noscroll');
     drawSheet();
   }
@@ -1651,9 +1690,35 @@
 
   function drawSheet() {
     if (!ps) return;
-    const title = { scan: '📷 Scanner un produit', find: '🔍 Chercher un produit', qty: 'Quantité', missing: 'Produit introuvable', loading: 'Recherche…' }[ps.view];
+    const cur = ps.dish && dishById(ps.dish);
+    const title = { scan: '📷 Scanner un produit', find: '🔍 Chercher un produit', qty: 'Quantité', missing: 'Produit introuvable', loading: 'Recherche…',
+      dishes: '⭐ Mes plats', dish: '🍽️ ' + h(cur ? cur.name : ''), 'dish-edit': ps.draft && ps.draft.id ? 'Modifier le plat' : 'Nouveau plat' }[ps.view];
+    const isDish = /^dish/.test(ps.view);
     let body = '';
-    if (ps.view === 'scan') {
+    if (ps.view === 'dishes') {
+      const list = dishes();
+      body = list.length ? `<ul class="plist">${list.map(x => `<li class="prow"><button class="rowbtn" data-ps="dish" data-id="${h(x.id)}"><span class="pimg">🍽️</span>
+          <span><b>${h(x.name)}</b><br><span class="small muted">${dishLine(x.text)}</span><br><span class="small muted dtext">${h(x.text)}</span></span></button></li>`).join('')}</ul>`
+        : '<p class="small">Enregistre les repas que tu manges souvent (ton petit-déj habituel, ton bowl d’après l’entraînement…) pour les ajouter ensuite d’un seul geste.</p><p class="hint">Astuce : sous un repas déjà noté, appuie sur « ⭐ Enregistrer ce repas comme plat ».</p>';
+      body += `<button class="btn" data-ps="dish-new">＋ Créer un plat</button>`;
+    } else if (ps.view === 'dish' && cur) {
+      const text = FD.scaleMeal(cur.text, ps.mult);
+      body = `<div class="seg">${MULTS.map(v => `<button class="${ps.mult === v ? 'on' : ''}" data-ps="mult" data-v="${v}">×${fmtN(v)}</button>`).join('')}</div>
+        <p class="small muted">${ps.mult === 1 ? 'Portion habituelle.' : ps.mult < 1 ? 'Portion réduite : les quantités sont divisées.' : 'Portion plus grande : les quantités sont multipliées.'}</p>
+        ${mealResult(FD.parseMeal(text))}
+        <button class="btn big" data-ps="dish-add">Ajouter au ${h(mealLabel(ps.meal).toLowerCase())}</button>
+        <p class="hint">Les aliments sont copiés dans ton repas : tu peux encore y changer une quantité ou retirer un aliment.</p>
+        <div class="row meal-tools"><button class="btn secondary small" data-ps="dish-edit">✏️ Modifier</button><button class="btn secondary small" data-ps="dish-del">🗑️ Supprimer</button></div>
+        <button class="btn secondary" data-ps="view" data-v="dishes">← Mes plats</button>`;
+    } else if (ps.view === 'dish-edit') {
+      const d = ps.draft;
+      body = `<label>Nom du plat<input id="ds-name" value="${h(d.name)}" placeholder="Ex. : Bowl poulet riz" maxlength="40" autocomplete="off"></label>
+        <label>Aliments et quantités<textarea id="ds-text" rows="3" placeholder="Ex. : 150 g de poulet, 200 g de riz, 1 cs d’huile, légumes">${h(d.text)}</textarea></label>
+        <div id="ds-res">${mealResult(FD.parseMeal(d.text))}</div>
+        ${ps.msg ? `<p class="small errmsg">${h(ps.msg)}</p>` : ''}
+        <button class="btn big" data-ps="dish-save">Enregistrer le plat ⭐</button>
+        <button class="btn secondary" data-ps="${d.fromMeal ? 'close' : 'view'}" data-v="${d.id ? 'dish' : 'dishes'}">Annuler</button>`;
+    } else if (ps.view === 'scan') {
       body = `<div class="scanbox"><video id="ps-video" playsinline muted></video><div class="scanframe"></div></div>
         <p class="small center" id="ps-status">${h(ps.msg || 'Ouverture de la caméra…')}</p>
         <form class="row" data-ps-form="code"><input id="ps-code" inputmode="numeric" pattern="[0-9]*" placeholder="ou tape les chiffres du code-barres" autocomplete="off"><button class="btn small">OK</button></form>
@@ -1688,8 +1753,9 @@
         <button class="btn secondary" data-ps="view" data-v="${ps.from || 'scan'}">← Autre produit</button>`;
     }
     sheet.innerHTML = `<div class="psheet-box"><header class="row between"><h2>${title}</h2><button class="icon" data-ps="close" aria-label="Fermer">✕</button></header>
-      ${body}<p class="tiny muted">Données produits : <a href="https://ch.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base libre et collaborative. Vérifie les valeurs sur l’emballage en cas de doute.</p></div>`;
+      ${body}${isDish ? '' : `<p class="tiny muted">Données produits : <a href="https://ch.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base libre et collaborative. Vérifie les valeurs sur l’emballage en cas de doute.</p>`}</div>`;
     if (ps.view === 'scan') startCamera();
+    if (ps.view === 'dish-edit' && !ps.draft.name) { const i = document.getElementById('ds-name'); if (i) i.focus(); }
     if (ps.view === 'find' && !ps.results && !ps.q) { const i = document.getElementById('ps-q'); if (i && !myProducts().length) i.focus(); }
   }
 
@@ -1741,11 +1807,36 @@
     state.products[x.code] = Object.assign({}, x, { label, uses: (prev.uses || 0) + 1, last: D.today(), lastMode: ps.mode, lastQty: q.n });
     refreshProducts();
     const line = ps.mode === 'portion' ? `${fmtN(q.n)} portion${q.n > 1 ? 's' : ''} ${label}` : `${Math.round(q.grams)} ${x.unit} ${label}`;
-    const date = ui.foodDate || D.today();
-    state.food = state.food || {};
-    const day = state.food[date] = state.food[date] || {};
-    const cur = (day[ps.meal] || '').replace(/[\s,]+$/, '');
-    day[ps.meal] = cur ? `${cur}, ${line}` : line;
+    appendToMeal(ps.meal, line); closeProducts(false); render();
+    toast(`${x.name} ajouté`);
+  }
+
+  /* ---------- Plats enregistrés ---------- */
+  // Un plat = un nom + le texte de ses aliments (« 150 g de poulet, 200 g de riz »). On l'ajoute d'un geste,
+  // avec un multiplicateur de portion ; le texte copié dans le repas reste modifiable.
+  const dishes = () => (state.dishes || []).slice().sort((a, b) => (b.uses || 0) - (a.uses || 0) || String(b.last || '').localeCompare(String(a.last || '')) || a.name.localeCompare(b.name));
+  const dishById = id => (state.dishes || []).find(x => x.id === id);
+  const dishLine = t => { const x = FD.totals(FD.parseMeal(t)); return `${x.kcal} kcal · ${x.p} g prot.`; };
+  const MULTS = [0.5, 1, 1.5, 2];
+
+  function saveDish() {
+    const d = ps.draft, name = (d.name || '').trim(), text = FD.splitMeal(d.text).join(', ');
+    if (!name) { ps.msg = 'Donne un nom à ton plat.'; drawSheet(); return; }
+    if (!FD.parseMeal(text).some(i => !i.unknown)) { ps.msg = 'Ajoute au moins un aliment reconnu.'; drawSheet(); return; }
+    state.dishes = state.dishes || [];
+    const twin = state.dishes.find(x => x.id !== d.id && FD.key(x.name) === FD.key(name));
+    if (twin) { ps.msg = `Tu as déjà un plat « ${twin.name} ». Choisis un autre nom.`; drawSheet(); return; }
+    const old = d.id && dishById(d.id);
+    if (old) Object.assign(old, { name, text });
+    else state.dishes.push({ id: 'd' + Date.now().toString(36), name, text, uses: 0, last: '' });
+    save(); toast(`Plat « ${name} » enregistré ⭐`);
+    if (ps.draft.fromMeal) { closeProducts(false); render(); } else go('dishes', { draft: null });
+  }
+
+  function addDish() {
+    const x = dishById(ps.dish); if (!x) return;
+    appendToMeal(ps.meal, FD.scaleMeal(x.text, ps.mult));
+    Object.assign(x, { uses: (x.uses || 0) + 1, last: D.today(), lastMult: ps.mult });
     save(); closeProducts(false); render();
     toast(`${x.name} ajouté`);
   }
@@ -1773,10 +1864,22 @@
       ps.qty = Math.max(0, Math.round((n + d * st) / st) * st); drawSheet();
     } else if (a === 'set') { ps.qty = Number(b.dataset.v); drawSheet(); }
     else if (a === 'add') addProduct();
+    else if (a === 'dish') { const x = dishById(b.dataset.id); if (x) go('dish', { dish: x.id, mult: x.lastMult || 1 }); }
+    else if (a === 'mult') { ps.mult = Number(b.dataset.v); drawSheet(); }
+    else if (a === 'dish-add') addDish();
+    else if (a === 'dish-new') go('dish-edit', { draft: { name: '', text: '' } });
+    else if (a === 'dish-edit') { const x = dishById(ps.dish); if (x) go('dish-edit', { draft: { id: x.id, name: x.name, text: x.text } }); }
+    else if (a === 'dish-save') saveDish();
+    else if (a === 'dish-del') {
+      const x = dishById(ps.dish);
+      if (x && confirm(`Supprimer le plat « ${x.name} » ? Les repas déjà notés ne changent pas.`)) { state.dishes = state.dishes.filter(o => o.id !== x.id); save(); go('dishes', { dish: null }); }
+    }
   });
   sheet.addEventListener('input', ev => {
     if (!ps) return;
-    if (ev.target.id === 'ps-qty') {
+    if (ev.target.id === 'ds-name') ps.draft.name = ev.target.value;
+    else if (ev.target.id === 'ds-text') { ps.draft.text = ev.target.value; document.getElementById('ds-res').innerHTML = mealResult(FD.parseMeal(ev.target.value)); }
+    else if (ev.target.id === 'ps-qty') {
       ps.qty = ev.target.value;
       const q = qtyNow(), s = document.getElementById('ps-sum'), add = sheet.querySelector('[data-ps="add"]');
       if (s) s.innerHTML = `<b>${Math.round(q.grams)} ${ps.product.unit}</b> · ${q.kcal} kcal · ${fmtN(q.p)} g de protéines`;
@@ -2808,6 +2911,9 @@
       case 'delete-account': deleteAccount(); break;
       case 'prod-scan': openProducts(b.dataset.meal, 'scan'); break;
       case 'prod-find': openProducts(b.dataset.meal, 'find'); break;
+      case 'dish-list': openProducts(b.dataset.meal, 'dishes'); break;
+      case 'dish-save': openProducts(b.dataset.meal, 'dish-edit', { draft: { name: '', text: dayMeals(ui.foodDate || D.today())[b.dataset.meal] || '', fromMeal: true } }); break;
+      case 'usual-add': appendToMeal(b.dataset.meal, b.dataset.raw); render(); toast(`${b.dataset.raw} ajouté`); break;
       case 'open-food': ui.foodDate = b.dataset.date || D.today(); ui.back = ui.tab; ui.tab = 'food'; render(); window.scrollTo(0, 0); break;
       case 'food-day': { const d = D.add(ui.foodDate || D.today(), Number(b.dataset.d)); if (d > D.today()) break; ui.foodDate = d; render(); break; }
       case 'save-debrief': saveDebrief(); break;
