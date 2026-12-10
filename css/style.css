@@ -397,9 +397,28 @@ body.noscroll { overflow: hidden; }
 .chip.add { border-style: dashed; color: var(--muted); min-width: 44px; }
 .chip.libre { border-color: var(--ok); }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
-.choice { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; font: inherit; cursor: pointer; min-height: 44px; }
-.choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.choice .small { color: var(--muted); }
+.choices .choice { margin: 0; padding: 10px 12px; background: var(--card2); border: 1px solid var(--line); }
+.choices .choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .frows { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
 .frow { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .frow .row.nowrap > input { width: 0; flex: 1 1 0; min-width: 0; }
+/* Nutrition en fiches : conseils courts dépliables, pastilles de macros par repas, étapes numérotées. */
+.tiprows { margin: 6px 0 0; }
+.tiprow { border-bottom: 1px solid var(--line); }
+.tiprow:last-child { border-bottom: 0; }
+.tiprow summary, .tiprow .sum { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-weight: 700; cursor: pointer; list-style: none; }
+.tiprow summary::-webkit-details-marker { display: none; }
+.tiprow summary::after { content: '›'; margin-left: auto; color: var(--muted); font-size: 1.3rem; transition: transform .15s; }
+.tiprow[open] summary::after { transform: rotate(90deg); }
+.tiprow .fi { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--card2); flex: 0 0 auto; }
+.tiprow p { margin: 0 0 10px 44px; color: var(--muted); font-size: .92rem; }
+.tiprow.bad summary span:not(.fi) { color: #ff5c7f; } .tiprow.warn summary span:not(.fi) { color: var(--gold); } .tiprow.ok summary span:not(.fi), .tiprow.ok .sum span:not(.fi) { color: var(--ok); }
+.mchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.mchip { padding: 4px 10px; border-radius: 99px; background: var(--card2); font-size: .85rem; color: var(--muted); }
+.mchip b { color: var(--sky); font-size: .95rem; } .mchip.kcal b { color: var(--gold); }
+.nbar b.green { color: var(--ok); } .nbar b.gold { color: var(--gold); } .nbar b.red { color: #ff5c7f; }
+.nowrap { white-space: nowrap; }
+details.howto summary { cursor: pointer; font-weight: 700; }
+.steps { margin: 8px 0 4px; padding-left: 20px; } .steps li { margin: 6px 0; }
+.testrow .tvals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+details.hint summary { cursor: pointer; color: var(--sky); margin-top: 8px; }
