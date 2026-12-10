@@ -683,12 +683,12 @@
     if (day.team) todayHtml += `<div class="item team"><span>👥 <b>Entraînement avec l'équipe</b><br><span class="small muted">Fais le bilan après la séance.</span></span>${dbBtn('TEAM')}</div>`;
     day.sessions.forEach(s => {
       const done = findLog(today, skey(s));
-      todayHtml += `<div class="item sess ${done ? 'done' : ''}"><span>${s.icon} <b>${h(s.label)}</b>${s.optional ? ' <span class="badge gray">facultatif</span>' : ''}<br><span class="small muted">${placeLabel(s.place)}${s.movedFrom ? ' · reportée du ' + h(shortDate(s.movedFrom)) : ''}</span></span>
+      todayHtml += `<div class="item sess ${done ? 'done' : ''}"><span>${s.icon} <b>${h(s.label)}</b>${s.optional ? ' <span class="badge gray">facultatif</span>' : ''}<br><span class="small muted">${placeLabel(s.place)}${s.movedFrom ? ' · ' + h(t('reportée du {d}', { d: shortDate(s.movedFrom) })) : ''}</span></span>
         <span class="row nowrap"><button class="btn small" data-action="open-session" data-date="${today}" data-type="${skey(s)}">${done ? 'Voir ✓' : 'Ouvrir'}</button>${done ? '' : menuBtn(today, skey(s), s.label)}</span></div>`;
     });
     todayHtml += offItems(day, today);
     if (!todayHtml) todayHtml = '<div class="item">😴 Repos. Marche, mobilité légère et bon sommeil.</div>';
-    todayHtml += `<button class="link more" data-action="add-free" data-date="${today}">+ Noter une séance non prévue</button>`;
+    todayHtml += `<button class="link more" data-action="add-free" data-date="${today}">+ ${t('Noter une séance non prévue')}</button>`;
     let swap = '';
     if (r && r.level === 'bas' && day.sessions.some(s => ['FORCE_BAS', 'FORCE_HAUT', 'TOTAL', 'VITESSE', 'COND'].includes(s.type))) {
       swap = `<button class="btn secondary" data-action="open-session" data-date="${today}" data-type="RECUP">Faire une séance de récupération à la place</button>`;
@@ -1060,10 +1060,10 @@
         const chip = `<button class="chip sess ${done ? 'done' : ''} ${s.optional ? 'opt' : ''}" data-action="open-session" data-date="${d.date}" data-type="${skey(s)}">${s.movedFrom ? '↪ ' : ''}${s.icon} ${h(s.label)}${s.warn ? ' ⚠️' : ''}${done ? ' ✓' : ''}</button>`;
         chips.push(done ? chip : `<span class="chipgrp">${chip}${menuBtn(d.date, skey(s), s.label, true)}</span>`);
       });
-      d.cancelled.concat(d.replaced).forEach(s => chips.push(`<button class="chip sess off" data-action="sess-menu" data-date="${d.date}" data-type="${skey(s)}"><s>${s.icon} ${h(s.label)}</s> · ${s.change.act === 'cancel' ? 'annulée' : 'remplacée'}</button>`));
+      d.cancelled.concat(d.replaced).forEach(s => chips.push(`<button class="chip sess off" data-action="sess-menu" data-date="${d.date}" data-type="${skey(s)}"><s>${s.icon} ${h(s.label)}</s> · ${s.change.act === 'cancel' ? t('annulée') : t('remplacée')}</button>`));
       d.free.forEach(l => chips.push(`<button class="chip sess done libre" data-action="open-session" data-date="${d.date}" data-type="${l.type}">${h(freeLabel(l))} ✓</button>`));
       if (!chips.length) chips.push('<div class="chip rest">Repos</div>');
-      if (past) chips.push(`<button class="chip add" data-action="add-free" data-date="${d.date}" aria-label="Noter une séance non prévue le ${h(D.nice(d.date))}">+</button>`);
+      if (past) chips.push(`<button class="chip add" data-action="add-free" data-date="${d.date}" aria-label="${h(t('Noter une séance non prévue') + ' · ' + D.nice(d.date))}">+</button>`);
       const md = d.match ? 'MD' : d.toNext !== null && d.toNext <= 5 ? 'MD-' + d.toNext : d.fromPrev !== null && d.fromPrev <= 2 ? 'MD+' + d.fromPrev : '';
       return `<div class="day ${d.date === today ? 'today' : ''}"><div class="dname">${RC.DAYS_SHORT[d.i]}<br><span class="small">${D.parse(d.date).getDate()}</span>${md ? `<span class="md">${md}</span>` : ''}</div><div class="dchips">${chips.join('')}</div></div>`;
     }).join('');
@@ -1073,7 +1073,7 @@
       ${phaseCard(wp.ctx)}
       <div class="week">${days}</div>
       ${wp.missing.length ? `<div class="card info">Pas de créneau compatible pour : ${h(wp.missing.join(', '))}. Ajoutez une disponibilité dans le Profil pour les placer.</div>` : ''}
-      <p class="hint">Touche ⋯ à côté d’une séance pour la reporter, l’annuler ou noter ce que tu as fait à la place. ${trainMode() === 'hard' ? '🔥 Mode exigeant' : '😎 Mode cool'} (à changer dans le Profil).</p>
+      <p class="hint">${t('Touche ⋯ à côté d’une séance pour la reporter, l’annuler ou noter ce que tu as fait à la place.')} ${trainMode() === 'hard' ? '🔥 ' + t('Mode exigeant') : '😎 ' + t('Mode cool')} ${t('(à changer dans le Profil).')}</p>
       <p class="hint">MD = jour de match. Les séances lourdes sont placées loin du match (MD-4/-5), l'activation la veille ou l'avant-veille, la récupération le lendemain.</p>`;
   }
 
@@ -1082,24 +1082,24 @@
   // (sauf blessure ou maladie) et, en équipe, changements visibles par le préparateur.
   const trainMode = () => (P().trainMode === 'hard' ? 'hard' : 'soft');
   const changes = () => (state.changes = state.changes || {});
-  const reasonTxt = r => { const x = RC.CANCEL_REASONS.find(c => c[0] === r); return x ? x[2] + ' ' + x[1].toLowerCase() : ''; };
+  const reasonTxt = r => { const x = RC.CANCEL_REASONS.find(c => c[0] === r); return x ? x[2] + ' ' + t(x[1]).toLowerCase() : ''; };
   const ACTIVITIES = [
     ['muscu_haut', '💪', 'Muscu – haut du corps'], ['muscu_bas', '🦵', 'Muscu – bas du corps'], ['muscu_total', '🏋️', 'Muscu – corps complet'],
     ['course', '🏃', 'Course / cardio'], ['vitesse', '⚡', 'Vitesse & appuis'], ['collectif', '🏉', 'Sport collectif'],
     ['mobilite', '🧘', 'Mobilité / récupération'], ['autre', '✨', 'Autre'],
   ];
   const actOf = id => ACTIVITIES.find(a => a[0] === id) || ACTIVITIES[ACTIVITIES.length - 1];
-  const freeLabel = l => actOf(l.activity)[1] + ' ' + (l.title || actOf(l.activity)[2]);
-  const menuBtn = (date, key, label, mini) => `<button class="icon ${mini ? 'mini' : ''}" data-action="sess-menu" data-date="${date}" data-type="${h(key)}" aria-label="Modifier : ${h(label)}">⋯</button>`;
+  const freeLabel = l => actOf(l.activity)[1] + ' ' + (l.title || t(actOf(l.activity)[2]));
+  const menuBtn = (date, key, label, mini) => `<button class="icon ${mini ? 'mini' : ''}" data-action="sess-menu" data-date="${date}" data-type="${h(key)}" aria-label="${h(t('Modifier : {x}', { x: label }))}">⋯</button>`;
 
   // Séances annulées ou remplacées, affichées barrées (on peut les rétablir).
   function offItems(day, date) {
     return day.cancelled.concat(day.replaced).map(s => {
       const c = s.change, l = c.act === 'replace' && findLog(date, c.log) ? findLog(date, c.log) : null;
-      const why = c.act === 'cancel' ? 'Annulée' + (c.reason ? ' · ' + reasonTxt(c.reason) : '') + (s.excused ? '' : ' · comptée manquée') : 'Remplacée' + (l ? ' par ' + freeLabel(l) : '');
+      const why = c.act === 'cancel' ? t('Annulée') + (c.reason ? ' · ' + reasonTxt(c.reason) : '') + (s.excused ? '' : ' · ' + t('comptée manquée')) : l ? t('Remplacée par {x}', { x: freeLabel(l) }) : t('Remplacée');
       return `<div class="item sess off"><span><s>${s.icon} ${h(s.label)}</s><br><span class="small muted">${h(why)}</span></span>${menuBtn(date, skey(s), s.label)}</div>`;
-    }).join('') + day.free.map(l => `<div class="item sess done"><span><b>${h(freeLabel(l))}</b><br><span class="small muted">Séance libre${l.minutes ? ' · ' + l.minutes + ' min' : ''}${l.rpe ? ' · effort ' + l.rpe + '/10' : ''}</span></span>
-      <button class="btn small secondary" data-action="open-session" data-date="${date}" data-type="${l.type}">Voir ✓</button></div>`).join('');
+    }).join('') + day.free.map(l => `<div class="item sess done"><span><b>${h(freeLabel(l))}</b><br><span class="small muted">${t('Séance libre')}${l.minutes ? ' · ' + l.minutes + ' min' : ''}${l.rpe ? ' · ' + t('effort') + ' ' + l.rpe + '/10' : ''}</span></span>
+      <button class="btn small secondary" data-action="open-session" data-date="${date}" data-type="${l.type}">${t('Voir ✓')}</button></div>`).join('');
   }
 
   // Mode exigeant : séances de la semaine passées sans bilan.
@@ -1113,17 +1113,17 @@
     if (trainMode() !== 'hard') return '';
     const late = lateSessions();
     if (!late.length) return '';
-    return `<section class="card warn"><h2>🔥 Séances en retard</h2><p class="small">Mode exigeant : une séance non faite compte comme manquée. Fais-la, reporte-la, note ce que tu as fait à la place ou annule-la avec une raison.</p>
-      ${late.map(({ d, s }) => `<div class="item"><span>${s.icon} <b>${h(s.label)}</b><br><span class="small muted">prévue ${h(D.nice(d.date, { weekday: 'long', day: 'numeric', month: 'short' }))}</span></span>
-        <button class="btn small" data-action="sess-menu" data-date="${d.date}" data-type="${skey(s)}">Gérer</button></div>`).join('')}</section>`;
+    return `<section class="card warn"><h2>🔥 ${t('Séances en retard')}</h2><p class="small">${t('Mode exigeant : une séance non faite compte comme manquée. Fais-la, reporte-la, note ce que tu as fait à la place ou annule-la avec une raison.')}</p>
+      ${late.map(({ d, s }) => `<div class="item"><span>${s.icon} <b>${h(s.label)}</b><br><span class="small muted">${h(t('prévue {d}', { d: D.nice(d.date, { weekday: 'long', day: 'numeric', month: 'short' }) }))}</span></span>
+        <button class="btn small" data-action="sess-menu" data-date="${d.date}" data-type="${skey(s)}">${t('Gérer')}</button></div>`).join('')}</section>`;
   }
 
   function modeCard() {
     const m = trainMode();
-    const c = (v, t, d) => `<button class="choice ${m === v ? 'on' : ''}" data-action="train-mode" data-v="${v}" aria-pressed="${m === v}"><b>${t}</b><span class="small">${d}</span></button>`;
-    return `<div class="card"><h2>Mode de suivi</h2><div class="choices">
-      ${c('soft', '😎 Cool', 'Tu reportes ou annules librement. Pas de rappel, les annulations ne comptent pas comme manquées.')}
-      ${c('hard', '🔥 Exigeant', 'L’app te relance sur les séances en retard. Une annulation compte comme manquée, sauf blessure ou maladie.' + (state.team ? ' Ton préparateur voit tes reports et annulations.' : ''))}</div></div>`;
+    const c = (v, tt, d) => `<button class="choice ${m === v ? 'on' : ''}" data-action="train-mode" data-v="${v}" aria-pressed="${m === v}"><b>${tt}</b><span class="small">${d}</span></button>`;
+    return `<div class="card"><h2>${t('Mode de suivi')}</h2><div class="choices">
+      ${c('soft', '😎 ' + t('Cool'), t('Tu reportes ou annules librement. Pas de rappel, les annulations ne comptent pas comme manquées.'))}
+      ${c('hard', '🔥 ' + t('Exigeant'), t('L’app te relance sur les séances en retard. Une annulation compte comme manquée, sauf blessure ou maladie.') + (state.team ? ' ' + t('Ton préparateur voit tes reports et annulations.') : ''))}</div></div>`;
   }
 
   // Fiche « ⋯ » d'une séance : reporter, annuler, j'ai fait autre chose, rétablir.
@@ -1149,13 +1149,13 @@
     const wp = RC.planWeek(state, D.monday(date));
     return wp.days.filter(d => d.date >= today && d.date !== date).map(d => {
       const busy = [];
-      if (d.match) busy.push('match');
-      if (d.team) busy.push('entraînement d’équipe');
+      if (d.match) busy.push(t('match'));
+      if (d.team) busy.push(t('entraînement d’équipe'));
       d.sessions.forEach(s => busy.push(s.label));
       const warn = [];
-      if (d.match) warn.push('jour de match');
-      else if (d.toNext === 1) warn.push('veille de match');
-      if (d.sessions.length) warn.push('déjà une séance');
+      if (d.match) warn.push(t('jour de match'));
+      else if (d.toNext === 1) warn.push(t('veille de match'));
+      if (d.sessions.length) warn.push(t('déjà une séance'));
       return { d, busy, warn, same: d.sessions.some(s => skey(s) === key), off: d.solo === 'none' };
     });
   }
@@ -1168,45 +1168,45 @@
     let body = '';
     if (ws.view === 'menu') {
       if (st === 'cancel') {
-        body = `<p>Séance annulée${s.change.reason ? ' (' + h(reasonTxt(s.change.reason)) + ')' : ''}. ${s.excused ? 'Elle ne compte pas dans ton assiduité.' : 'Elle compte comme manquée.'}</p>
-          <button class="btn" data-ws="restore">Rétablir la séance</button>`;
+        body = `<p>${t('Séance annulée')}${s.change.reason ? ' (' + h(reasonTxt(s.change.reason)) + ')' : ''}. ${s.excused ? t('Elle ne compte pas dans ton assiduité.') : t('Elle compte comme manquée.')}</p>
+          <button class="btn" data-ws="restore">${t('Rétablir la séance')}</button>`;
       } else if (st === 'replace') {
         const l = findLog(ws.date, s.change.log);
-        body = `<p>Remplacée par ${l ? '<b>' + h(freeLabel(l)) + '</b>' : 'une séance libre'}.</p>
-          ${l ? `<button class="btn secondary" data-ws="open-free">Voir la séance faite</button>` : ''}
-          <button class="btn secondary" data-ws="restore">Rétablir la séance prévue</button>
-          <p class="small muted">La séance faite reste notée, comme séance en plus.</p>`;
+        body = `<p>${t('Remplacée par {x}', { x: l ? '<b>' + h(freeLabel(l)) + '</b>' : t('une séance libre') })}.</p>
+          ${l ? `<button class="btn secondary" data-ws="open-free">${t('Voir la séance faite')}</button>` : ''}
+          <button class="btn secondary" data-ws="restore">${t('Rétablir la séance prévue')}</button>
+          <p class="small muted">${t('La séance faite reste notée, comme séance en plus.')}</p>`;
       } else if (done) {
-        body = '<p>Séance faite ✓</p><button class="btn secondary" data-ws="open">Voir la séance</button>';
+        body = `<p>${t('Séance faite ✓')}</p><button class="btn secondary" data-ws="open">${t('Voir la séance')}</button>`;
       } else {
-        const tg = moveTargets(ws.date, ws.key).filter(t => !t.same);
-        body = `<button class="btn" data-ws="open">${ws.date < today ? 'Je l’ai faite : noter la séance' : 'Ouvrir la séance'}</button>
-          <button class="rowbtn" data-ws="view" data-v="move">📅 <span><b>Reporter</b><br><span class="small muted">${tg.length ? 'Choisir un autre jour de la semaine' : 'Plus de jour libre cette semaine'}</span></span></button>
-          ${ws.date <= today ? '<button class="rowbtn" data-ws="replace">🔁 <span><b>J’ai fait autre chose</b><br><span class="small muted">Noter la séance réellement faite, elle remplace celle-ci</span></span></button>' : ''}
-          <button class="rowbtn" data-ws="view" data-v="cancel">✕ <span><b>Annuler</b><br><span class="small muted">${hard ? 'Comptée comme manquée, sauf blessure ou maladie' : 'Ne compte pas comme manquée (mode cool)'}</span></span></button>
-          ${s.movedFrom ? `<button class="rowbtn" data-ws="unmove">↩ <span><b>Remettre au ${h(D.nice(s.movedFrom, { weekday: 'long', day: 'numeric' }))}</b><br><span class="small muted">Annuler le report</span></span></button>` : ''}`;
+        const tg = moveTargets(ws.date, ws.key).filter(x => !x.same);
+        body = `<button class="btn" data-ws="open">${ws.date < today ? t('Je l’ai faite : noter la séance') : t('Ouvrir la séance')}</button>
+          <button class="rowbtn" data-ws="view" data-v="move">📅 <span><b>${t('Reporter')}</b><br><span class="small muted">${tg.length ? t('Choisir un autre jour de la semaine') : t('Plus de jour libre cette semaine')}</span></span></button>
+          ${ws.date <= today ? `<button class="rowbtn" data-ws="replace">🔁 <span><b>${t('J’ai fait autre chose')}</b><br><span class="small muted">${t('Noter la séance réellement faite, elle remplace celle-ci')}</span></span></button>` : ''}
+          <button class="rowbtn" data-ws="view" data-v="cancel">✕ <span><b>${t('Annuler')}</b><br><span class="small muted">${hard ? t('Comptée comme manquée, sauf blessure ou maladie') : t('Ne compte pas comme manquée (mode cool)')}</span></span></button>
+          ${s.movedFrom ? `<button class="rowbtn" data-ws="unmove">↩ <span><b>${h(t('Remettre au {d}', { d: D.nice(s.movedFrom, { weekday: 'long', day: 'numeric' }) }))}</b><br><span class="small muted">${t('Annuler le report')}</span></span></button>` : ''}`;
       }
     } else if (ws.view === 'move') {
       const tg = moveTargets(ws.date, ws.key);
-      if (!tg.filter(t => !t.same).length) {
-        body = `<p>Il ne reste plus de jour cette semaine pour la reporter. Tu peux l’annuler.</p><button class="btn" data-ws="view" data-v="cancel">Annuler la séance</button>`;
+      if (!tg.filter(x => !x.same).length) {
+        body = `<p>${t('Il ne reste plus de jour cette semaine pour la reporter. Tu peux l’annuler.')}</p><button class="btn" data-ws="view" data-v="cancel">${t('Annuler la séance')}</button>`;
       } else if (ws.pick) {
-        const t = tg.find(x => x.d.date === ws.pick);
-        body = `<div class="card warn"><p><b>${h(D.nice(ws.pick, { weekday: 'long', day: 'numeric', month: 'short' }))}</b> : ${h(t.warn.join(', '))}${t.busy.length ? ' (' + h(t.busy.join(', ')) + ')' : ''}.</p>
-          <p class="small">${t.d.match || t.d.toNext === 1 ? 'Une séance lourde à cette date fatigue les jambes pour le match.' : 'Deux séances le même jour augmentent la fatigue : garde au moins 6 h entre les deux.'}</p></div>
-          <button class="btn" data-ws="move" data-to="${ws.pick}" data-force="1">Déplacer quand même</button><button class="btn secondary" data-ws="unpick">Choisir un autre jour</button>`;
+        const g = tg.find(x => x.d.date === ws.pick);
+        body = `<div class="card warn"><p><b>${h(D.nice(ws.pick, { weekday: 'long', day: 'numeric', month: 'short' }))}</b> : ${h(g.warn.join(', '))}${g.busy.length ? ' (' + h(g.busy.join(', ')) + ')' : ''}.</p>
+          <p class="small">${g.d.match || g.d.toNext === 1 ? t('Une séance lourde à cette date fatigue les jambes pour le match.') : t('Deux séances le même jour augmentent la fatigue : garde au moins 6 h entre les deux.')}</p></div>
+          <button class="btn" data-ws="move" data-to="${ws.pick}" data-force="1">${t('Déplacer quand même')}</button><button class="btn secondary" data-ws="unpick">${t('Choisir un autre jour')}</button>`;
       } else {
-        body = `<p class="small muted">Dans la semaine en cours uniquement. Au-delà, annule la séance.</p>` + tg.map(t => `<button class="rowbtn" data-ws="move" data-to="${t.d.date}" ${t.same ? 'disabled' : ''}>
-          <span class="dname">${RC.DAYS_SHORT[t.d.i]}<br><span class="small">${D.parse(t.d.date).getDate()}</span></span>
-          <span>${t.busy.length ? h(t.busy.join(' · ')) : 'Libre'}${t.same ? '<br><span class="small muted">Cette séance y est déjà</span>' : t.warn.length ? `<br><span class="small warn-txt">⚠️ ${h(t.warn.join(', '))}</span>` : t.off ? '<br><span class="small muted">Pas un jour dispo d’habitude</span>' : ''}</span></button>`).join('');
+        body = `<p class="small muted">${t('Dans la semaine en cours uniquement. Au-delà, annule la séance.')}</p>` + tg.map(g => `<button class="rowbtn" data-ws="move" data-to="${g.d.date}" ${g.same ? 'disabled' : ''}>
+          <span class="dname">${t(RC.DAYS_SHORT[g.d.i])}<br><span class="small">${D.parse(g.d.date).getDate()}</span></span>
+          <span>${g.busy.length ? h(g.busy.join(' · ')) : t('Libre')}${g.same ? `<br><span class="small muted">${t('Cette séance y est déjà')}</span>` : g.warn.length ? `<br><span class="small warn-txt">⚠️ ${h(g.warn.join(', '))}</span>` : g.off ? `<br><span class="small muted">${t('Pas un jour dispo d’habitude')}</span>` : ''}</span></button>`).join('');
       }
     } else if (ws.view === 'cancel') {
-      body = `<p class="small">${hard ? 'Mode exigeant : indique la raison. L’annulation compte comme manquée, sauf blessure ou maladie.' : 'Pourquoi ? (facultatif)'}</p>
-        <div class="choices">${RC.CANCEL_REASONS.map(([v, l, e]) => `<button class="choice" data-ws="cancel" data-r="${v}"><b>${e} ${h(l)}</b></button>`).join('')}</div>
-        ${hard ? '' : '<button class="btn secondary" data-ws="cancel" data-r="">Annuler sans raison</button>'}`;
+      body = `<p class="small">${hard ? t('Mode exigeant : indique la raison. L’annulation compte comme manquée, sauf blessure ou maladie.') : t('Pourquoi ? (facultatif)')}</p>
+        <div class="choices">${RC.CANCEL_REASONS.map(([v, l, e]) => `<button class="choice" data-ws="cancel" data-r="${v}"><b>${e} ${h(t(l))}</b></button>`).join('')}</div>
+        ${hard ? '' : `<button class="btn secondary" data-ws="cancel" data-r="">${t('Annuler sans raison')}</button>`}`;
     }
-    const back = ws.view !== 'menu' ? '<button class="link" data-ws="view" data-v="menu">← Retour</button>' : '';
-    wsheet.innerHTML = `<div class="psheet-box"><header class="row between"><div><h2>${s.icon} ${h(s.label)}</h2><p class="small muted">${h(D.nice(ws.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${s.movedFrom ? ' · reportée du ' + h(shortDate(s.movedFrom)) : ''}</p></div><button class="icon" data-ws="close" aria-label="Fermer">✕</button></header>
+    const back = ws.view !== 'menu' ? `<button class="link" data-ws="view" data-v="menu">← ${t('Retour')}</button>` : '';
+    wsheet.innerHTML = `<div class="psheet-box"><header class="row between"><div><h2>${s.icon} ${h(s.label)}</h2><p class="small muted">${h(D.nice(ws.date, { weekday: 'long', day: 'numeric', month: 'long' }))}${s.movedFrom ? ' · ' + h(t('reportée du {d}', { d: shortDate(s.movedFrom) })) : ''}</p></div><button class="icon" data-ws="close" aria-label="${t('Fermer')}">✕</button></header>
       ${back}<div class="wsbody">${body}</div></div>`;
   }
   wsheet.addEventListener('click', ev => {
@@ -1223,21 +1223,21 @@
     else if (a === 'replace') { closeWs(); openFree({ date, replaces: date + '|' + key, replLabel: f.s.label }); }
     else if (a === 'restore') {
       const prev = ch[date + '|' + key]; delete ch[date + '|' + key];
-      save(); closeWs(); render(); toastUndo('Séance rétablie', () => { changes()[date + '|' + key] = prev; save(); render(); });
-    } else if (a === 'unmove') { delete ch[f.s.movedFrom + '|' + key]; done('Séance remise à son jour'); }
+      save(); closeWs(); render(); toastUndo(t('Séance rétablie'), () => { changes()[date + '|' + key] = prev; save(); render(); });
+    } else if (a === 'unmove') { delete ch[f.s.movedFrom + '|' + key]; done(t('Séance remise à son jour')); }
     else if (a === 'move') {
-      const to = b.dataset.to, t = moveTargets(date, key).find(x => x.d.date === to);
-      if (!t || t.same) return;
-      if (t.warn.length && !b.dataset.force) { ws.pick = to; return drawWs(); }
+      const to = b.dataset.to, g = moveTargets(date, key).find(x => x.d.date === to);
+      if (!g || g.same) return;
+      if (g.warn.length && !b.dataset.force) { ws.pick = to; return drawWs(); }
       const origin = f.s.movedFrom || date;
       if (to === origin) delete ch[origin + '|' + key]; else ch[origin + '|' + key] = { act: 'move', to, at: new Date().toISOString() };
-      done('Séance reportée au ' + D.nice(to, { weekday: 'long', day: 'numeric' }));
+      done(t('Séance reportée au {d}', { d: D.nice(to, { weekday: 'long', day: 'numeric' }) }));
     } else if (a === 'cancel') {
       const reason = b.dataset.r || null;
       ch[date + '|' + key] = { act: 'cancel', reason, at: new Date().toISOString() };
       save(); closeWs(); render();
-      if (reason === 'blessure') toastAction('Séance annulée. Note ta douleur pour que l’app adapte la suite.', 'Noter', () => openCheckup());
-      else toastUndo('Séance annulée', () => { delete changes()[date + '|' + key]; save(); render(); });
+      if (reason === 'blessure') toastAction(t('Séance annulée. Note ta douleur pour que l’app adapte la suite.'), t('Noter'), () => openCheckup());
+      else toastUndo(t('Séance annulée'), () => { delete changes()[date + '|' + key]; save(); render(); });
     }
   });
 
@@ -1251,7 +1251,7 @@
   }
   function syncFree() {
     const F = ui.free; if (!F) return;
-    const t = app.querySelector('#fr-title'); if (t) F.title = t.value;
+    const ti = app.querySelector('#fr-title'); if (ti) F.title = ti.value;
     app.querySelectorAll('[data-fr]').forEach(el => { const r = F.rows[Number(el.dataset.fr)]; if (r) r[el.dataset.k] = el.value; });
   }
   function keepDebrief(fn) {
@@ -1265,30 +1265,30 @@
     const F = ui.free, l = findLog(F.date, F.key);
     const repl = F.replaces ? (F.replLabel || sessLabel(F.replaces.split('|')[1])) : '';
     const muscu = /^muscu/.test(F.activity) || F.rows.some(r => r.name);
-    return `<header class="top"><button class="link" data-action="back">← Retour</button>
-        <h1>${l ? h(freeLabel(l)) : F.replaces ? 'J’ai fait autre chose' : 'Séance non prévue'}</h1>
-        <p class="muted">${h(D.nice(F.date))}${repl ? ' · remplace ' + h(repl.replace(/^\S+\s/, '')) : ''}</p></header>
-      <div class="card"><h2>Qu’as-tu fait ?</h2>
-        <div class="choices">${ACTIVITIES.map(([v, e, t]) => `<button class="choice ${F.activity === v ? 'on' : ''}" data-action="free-act" data-v="${v}" aria-pressed="${F.activity === v}"><b>${e} ${h(t)}</b></button>`).join('')}</div>
-        <label>Titre <span class="muted small">(facultatif)</span><input id="fr-title" value="${h(F.title)}" placeholder="Ex. : Pecs-dos avec Julien, footing 8 km"></label></div>
-      <div class="card"><h2>Exercices <span class="muted small">(facultatif)</span></h2>
-        <p class="small muted">${muscu ? 'Une ligne par exercice. Les charges servent à suivre tes progrès.' : 'Utile surtout pour la muscu.'}</p>
+    return `<header class="top"><button class="link" data-action="back">← ${t('Retour')}</button>
+        <h1>${l ? h(freeLabel(l)) : F.replaces ? t('J’ai fait autre chose') : t('Séance non prévue')}</h1>
+        <p class="muted">${h(D.nice(F.date))}${repl ? ' · ' + h(t('remplace {x}', { x: repl.replace(/^\S+\s/, '') })) : ''}</p></header>
+      <div class="card"><h2>${t('Qu’as-tu fait ?')}</h2>
+        <div class="choices">${ACTIVITIES.map(([v, e, lb]) => `<button class="choice ${F.activity === v ? 'on' : ''}" data-action="free-act" data-v="${v}" aria-pressed="${F.activity === v}"><b>${e} ${h(t(lb))}</b></button>`).join('')}</div>
+        <label>${t('Titre')} <span class="muted small">${t('(facultatif)')}</span><input id="fr-title" value="${h(F.title)}" placeholder="${h(t('Ex. : Pecs-dos avec Julien, footing 8 km'))}"></label></div>
+      <div class="card"><h2>${t('Exercices')} <span class="muted small">${t('(facultatif)')}</span></h2>
+        <p class="small muted">${muscu ? t('Une ligne par exercice. Les charges servent à suivre tes progrès.') : t('Utile surtout pour la muscu.')}</p>
         <datalist id="exo-names">${RC.EXOS.map(e => `<option value="${h(e.name)}">`).join('')}</datalist>
-        <div class="frows">${F.rows.map((r, i) => `<div class="frow"><input list="exo-names" data-fr="${i}" data-k="name" value="${h(r.name)}" placeholder="Exercice" aria-label="Exercice ${i + 1}">
-          <div class="row nowrap"><input type="number" inputmode="numeric" data-fr="${i}" data-k="sets" value="${h(r.sets)}" placeholder="séries" aria-label="Séries"><span>×</span>
-          <input type="number" inputmode="numeric" data-fr="${i}" data-k="reps" value="${h(r.reps)}" placeholder="rép." aria-label="Répétitions"><span>@</span>
-          <input type="number" inputmode="decimal" data-fr="${i}" data-k="kg" value="${h(r.kg)}" placeholder="kg" aria-label="Charge en kg">
-          <button class="icon" data-action="free-del-row" data-i="${i}" aria-label="Retirer">✕</button></div></div>`).join('')}</div>
-        <button class="btn secondary" data-action="free-add-row">+ Ajouter un exercice</button></div>
-      <div class="card"><h2>Bilan</h2>
+        <div class="frows">${F.rows.map((r, i) => `<div class="frow"><input list="exo-names" data-fr="${i}" data-k="name" value="${h(r.name)}" placeholder="${t('Exercice')}" aria-label="${t('Exercice')} ${i + 1}">
+          <div class="row nowrap"><input type="number" inputmode="numeric" data-fr="${i}" data-k="sets" value="${h(r.sets)}" placeholder="${t('séries')}" aria-label="${t('Séries')}"><span>×</span>
+          <input type="number" inputmode="numeric" data-fr="${i}" data-k="reps" value="${h(r.reps)}" placeholder="${t('rép.')}" aria-label="${t('Répétitions')}"><span>@</span>
+          <input type="number" inputmode="decimal" data-fr="${i}" data-k="kg" value="${h(r.kg)}" placeholder="kg" aria-label="${t('Charge en kg')}">
+          <button class="icon" data-action="free-del-row" data-i="${i}" aria-label="${t('Retirer')}">✕</button></div></div>`).join('')}</div>
+        <button class="btn secondary" data-action="free-add-row">+ ${t('Ajouter un exercice')}</button></div>
+      <div class="card"><h2>${t('Bilan')}</h2>
         ${debriefForm('PERSO', l, 60)}
-        <button class="btn" data-action="save-free">${l ? 'Mettre à jour' : 'Enregistrer la séance ✓'}</button>
-        ${l ? '<button class="btn danger" data-action="del-free">Supprimer cette séance</button>' : ''}</div>`;
+        <button class="btn" data-action="save-free">${l ? t('Mettre à jour') : t('Enregistrer la séance ✓')}</button>
+        ${l ? `<button class="btn danger" data-action="del-free">${t('Supprimer cette séance')}</button>` : ''}</div>`;
   }
   function saveFree() {
     syncFree();
     const F = ui.free;
-    if (!F.activity) return toast('Choisis ce que tu as fait.');
+    if (!F.activity) return toast(t('Choisis ce que tu as fait.'));
     const rows = F.rows.filter(r => r.name.trim()).map(r => ({ name: r.name.trim(), sets: r.sets === '' ? '' : Number(r.sets), reps: r.reps === '' ? '' : Number(r.reps), kg: r.kg === '' ? '' : Number(r.kg) }));
     const exercises = rows.map(r => ({ id: RC.matchExercise(r.name) || null, name: r.name, done: true, sets: Array.from({ length: Math.max(1, Number(r.sets) || 1) }, () => ({ kg: r.kg === '' ? null : r.kg, reps: r.reps === '' ? null : r.reps })) }));
     const log = Object.assign({ key: logKey(F.date, F.key), date: F.date, type: F.key, activity: F.activity, title: F.title.trim(), label: (F.title.trim() || actOf(F.activity)[2]), items: rows, exercises, replaces: F.replaces || null }, readDebrief());
@@ -1305,7 +1305,7 @@
     state.logs = state.logs.filter(l => l !== old);
     if (F.replaces && oldCh && oldCh.log === F.key) delete ch[F.replaces];
     save(); ui.free = null; ui.tab = ui.back || 'today'; ui.back = null; render();
-    toastUndo('Séance supprimée', () => { state.logs.push(old); if (oldCh) changes()[F.replaces] = oldCh; save(); render(); });
+    toastUndo(t('Séance supprimée'), () => { state.logs.push(old); if (oldCh) changes()[F.replaces] = oldCh; save(); render(); });
   }
 
   /* ================= SÉANCE ================= */
@@ -2910,7 +2910,7 @@
       case 'free-del-row': syncFree(); ui.free.rows.splice(Number(b.dataset.i), 1); if (!ui.free.rows.length) ui.free.rows.push({ name: '', sets: '', reps: '', kg: '' }); keepDebrief(() => render()); break;
       case 'save-free': saveFree(); break;
       case 'del-free': deleteFree(); break;
-      case 'train-mode': p.trainMode = b.dataset.v; save(); render(); toast(b.dataset.v === 'hard' ? 'Mode exigeant activé 🔥' : 'Mode cool activé 😎'); break;
+      case 'train-mode': p.trainMode = b.dataset.v; save(); render(); toast(b.dataset.v === 'hard' ? t('Mode exigeant activé 🔥') : t('Mode cool activé 😎')); break;
       case 'back': ui.tab = ui.back || 'today'; ui.back = null; render(); window.scrollTo(0, 0); break;
       case 'toggle-exo': ui.open[b.dataset.i] = !ui.open[b.dataset.i]; keepInputs(() => render()); break;
       case 'save-session': saveSession(); break;
