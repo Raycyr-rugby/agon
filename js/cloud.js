@@ -233,8 +233,13 @@
     },
   };
 
+  /* ---------- Avis sur l'app (Paramètres → Donner mon avis). Écriture seule : personne ne relit les avis depuis l'app. ---------- */
+  const feedback = {
+    async send(f) { await call('/rest/v1/feedback', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: Object.assign({ user_id: uid() }, f) }); },
+  };
+
   RC.cloud = {
-    enabled, auth, data, team, message,
+    enabled, auth, data, team, feedback, message,
     get session() { return session; },
     get user() { return session && session.user; },
   };
