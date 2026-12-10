@@ -1,6 +1,7 @@
 /* Interface de l'application. Les données restent dans le navigateur (localStorage). */
 (function () {
   const RC = window.RC, D = RC.D, EXO = RC.EXO;
+  const _t = RC.t; // traduction (js/i18n.js) ; même fonction que t(), nom jamais réutilisé localement
   const STORAGE_NAME = 'rugbycoach.v1'; // nom de l'emplacement localStorage (pas un secret)
   const APP_NAME = 'Agôn'; // ἀγών : la compétition, la lutte
   const app = document.getElementById('app');
@@ -21,6 +22,7 @@
   }
   let state = load();
   let ui = { tab: 'today', step: 0, editing: false, weekOffset: 0, session: null, libCat: 'all', open: {} };
+  try { const back = sessionStorage.getItem('agon.tab'); if (back) { ui.tab = back; sessionStorage.removeItem('agon.tab'); } } catch (e) { /* rien */ } // retour à Paramètres après un changement de langue
 
   function load() {
     try {
@@ -57,16 +59,16 @@
   const P = () => state.profile;
   const opt = (v, label, cur) => `<option value="${h(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${h(label)}</option>`;
   const chk = b => (b ? 'checked' : '');
-  const matchLabel = m => (m.type === '7' ? 'Tournoi à 7' : 'Match à XV') + (m.label ? ' – ' + m.label : '') + (m.tentative ? ' (si qualifiés)' : '');
+  const matchLabel = m => (m.type === '7' ? _t('Tournoi à 7') : _t('Match à XV')) + (m.label ? ' – ' + m.label : '') + (m.tentative ? _t(' (si qualifiés)') : '');
   const logKey = (date, type) => date + '|' + type;
   const findLog = (date, type) => state.logs.find(l => l.key === logKey(date, type));
   const skey = s => (s.type === 'IMPORT' ? 'IMPORT:' + s.idx : s.type); // clé d'une séance (importée ou générée)
   const isTeamLog = t => t === 'TEAM' || t === 'MATCH';
   function sessLabel(key) {
-    if (key === 'TEAM') return '👥 Entraînement d’équipe';
-    if (key === 'MATCH') return '🏉 Match';
-    if (key.startsWith('LIBRE:')) { const l = state.logs.find(x => x.type === key); return l ? freeLabel(l) : '✨ Séance libre'; }
-    if (key.startsWith('IMPORT:')) { const ps = (P().program.sessions || [])[Number(key.slice(7))]; return '📋 ' + (ps ? ps.title : 'Séance importée'); }
+    if (key === 'TEAM') return _t('👥 Entraînement d’équipe');
+    if (key === 'MATCH') return _t('🏉 Match');
+    if (key.startsWith('LIBRE:')) { const l = state.logs.find(x => x.type === key); return l ? freeLabel(l) : _t('✨ Séance libre'); }
+    if (key.startsWith('IMPORT:')) { const ps = (P().program.sessions || [])[Number(key.slice(7))]; return '📋 ' + (ps ? ps.title : _t('Séance importée')); }
     return RC.TYPES[key] ? RC.TYPES[key].icon + ' ' + RC.TYPES[key].label : key;
   }
   function toast(msg) {
@@ -75,7 +77,7 @@
     document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
   }
   // Message avec bouton « Annuler » : on peut revenir sur une suppression (pas de fenêtre de confirmation).
-  function toastUndo(msg, undo) { toastAction(msg, 'Annuler', undo); }
+  function toastUndo(msg, undo) { toastAction(msg, _t('Annuler'), undo); }
   function toastAction(msg, label, fn) {
     document.querySelectorAll('.toast').forEach(x => x.remove());
     const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status');
@@ -130,7 +132,7 @@
       if (state.owner === u.id) { if (String(remote.data.updatedAt || '') > String(state.updatedAt || '')) useRemote(); }
       else if (state.owner) useRemote(); // données d'un autre compte sur ce téléphone
       else if (!localHas) useRemote();
-      else if (confirm('Ce téléphone contient déjà des données, et ton compte aussi.\n\nOK : garder les données du compte.\nAnnuler : garder celles du téléphone (elles remplacent celles du compte).')) useRemote();
+      else if (confirm(_t('Ce téléphone contient déjà des données, et ton compte aussi.\n\nOK : garder les données du compte.\nAnnuler : garder celles du téléphone (elles remplacent celles du compte).'))) useRemote();
     } else if (state.owner && state.owner !== u.id) fresh();
     state.owner = u.id;
     // Choix de partage fait à l'inscription.
@@ -153,7 +155,7 @@
       const c = await CL.data.setShare(on);
       state.share = !!(c && c.share); state.sharePid = c && c.share ? c.pid : null; state.researchSent = {};
       save(); if (on) syncNow();
-      toast(on ? 'Merci ! Partage activé.' : 'Partage désactivé. Les données déjà partagées sont supprimées.');
+      toast(on ? _t('Merci ! Partage activé.') : _t('Partage désactivé. Les données déjà partagées sont supprimées.'));
     } catch (e) { toast(CL.message(e)); }
     render();
   }
@@ -161,9 +163,9 @@
   const localErr = m => Object.assign(new Error(m), { local: true });
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   function checkPassword(a, b) {
-    if (a.length < 8) throw localErr('Mot de passe trop court : 8 caractères minimum.');
-    if (!/[a-zA-Z]/.test(a) || !/\d/.test(a)) throw localErr('Le mot de passe doit contenir des lettres et des chiffres.');
-    if (a !== b) throw localErr('Les deux mots de passe ne sont pas identiques.');
+    if (a.length < 8) throw localErr(_t('Mot de passe trop court : 8 caractères minimum.'));
+    if (!/[a-zA-Z]/.test(a) || !/\d/.test(a)) throw localErr(_t('Le mot de passe doit contenir des lettres et des chiffres.'));
+    if (a !== b) throw localErr(_t('Les deux mots de passe ne sont pas identiques.'));
   }
 
   async function authAction(kind) {
@@ -172,28 +174,28 @@
     if (email) ui.authEmail = email; // garder l'adresse saisie si une erreur s'affiche
     ui.authMsg = ''; ui.authInfo = '';
     const btn = app.querySelector('form button[type=submit]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Patiente…'; }
+    if (btn) { btn.disabled = true; btn.textContent = _t('Patiente…'); }
     try {
       if (kind === 'login') {
-        if (!email || !v('a-pass')) throw localErr('Entre ton e-mail et ton mot de passe.');
+        if (!email || !v('a-pass')) throw localErr(_t('Entre ton e-mail et ton mot de passe.'));
         await CL.auth.signIn(email, v('a-pass'));
         ui.auth = null; await afterSignIn();
       } else if (kind === 'signup') {
-        if (!EMAIL_RE.test(email)) throw localErr('Adresse e-mail invalide.');
+        if (!EMAIL_RE.test(email)) throw localErr(_t('Adresse e-mail invalide.'));
         checkPassword(v('a-pass'), v('a-pass2'));
-        if (!document.getElementById('a-terms').checked) throw localErr('Coche la case sur l’enregistrement de tes données pour créer le compte.');
+        if (!document.getElementById('a-terms').checked) throw localErr(_t('Coche la case sur l’enregistrement de tes données pour créer le compte.'));
         localStorage.setItem(PENDING_SHARE, document.getElementById('a-share').checked ? '1' : '0');
         const r = await CL.auth.signUp(email, v('a-pass'));
         ui.authEmail = email;
         if (r.session) { ui.auth = null; await afterSignIn(); } else ui.auth = 'confirm';
       } else if (kind === 'forgot') {
-        if (!EMAIL_RE.test(email)) throw localErr('Entre l’adresse e-mail de ton compte.');
+        if (!EMAIL_RE.test(email)) throw localErr(_t('Entre l’adresse e-mail de ton compte.'));
         await CL.auth.recover(email);
         ui.authEmail = email; ui.auth = 'sent';
       } else if (kind === 'reset') {
         checkPassword(v('a-pass'), v('a-pass2'));
         await CL.auth.updatePassword(v('a-pass'));
-        ui.auth = null; toast('Mot de passe enregistré ✓'); await afterSignIn();
+        ui.auth = null; toast(_t('Mot de passe enregistré ✓')); await afterSignIn();
       }
     } catch (e) { ui.authMsg = e.local ? e.message : CL.message(e); }
     render();
@@ -202,38 +204,38 @@
   function renderAuth() {
     const mode = ui.auth || 'login';
     const msg = (ui.authMsg ? `<div class="card warn small">${h(ui.authMsg)}</div>` : '') + (ui.authInfo ? `<div class="card info small">${h(ui.authInfo)}</div>` : '');
-    const mail = `<label>E-mail<input id="a-email" type="email" autocomplete="email" inputmode="email" value="${h(ui.authEmail || '')}" required></label>`;
+    const mail = `<label>${_t('E-mail')}<input id="a-email" type="email" autocomplete="email" inputmode="email" value="${h(ui.authEmail || '')}" required></label>`;
     const link = (m, txt) => `<button type="button" class="link" data-action="auth-mode" data-m="${m}">${txt}</button>`;
     let body;
-    if (mode === 'login') body = `<h2>Connexion</h2><form data-form="login">${mail}
-        <label>Mot de passe<input id="a-pass" type="password" autocomplete="current-password" required></label>
-        <button type="submit" class="btn big">Se connecter</button></form>
-        <p class="center">${link('forgot', 'Mot de passe oublié ?')}</p>
-        <p class="center small muted">Pas encore de compte ? ${link('signup', 'Créer un compte')}</p>`;
-    else if (mode === 'signup') body = `<h2>Créer un compte</h2><form data-form="signup">${mail}
-        <label>Mot de passe <span class="small muted">(8 caractères minimum, lettres et chiffres)</span><input id="a-pass" type="password" autocomplete="new-password" minlength="8" required></label>
-        <label>Confirme le mot de passe<input id="a-pass2" type="password" autocomplete="new-password" minlength="8" required></label>
-        <label class="inline check-line"><input type="checkbox" id="a-terms"><span>J’accepte que mes données, y compris de santé (blessures, douleurs, forme), soient enregistrées dans mon compte pour faire fonctionner l’app. <a href="privacy.html" target="_blank" rel="noopener">Politique de confidentialité</a></span></label>
-        <label class="inline check-line"><input type="checkbox" id="a-share"><span><b>Facultatif</b> : je partage mes données pseudonymisées (sans nom, e-mail ni texte libre) pour améliorer les programmes. Modifiable à tout moment dans le Profil. <a href="privacy.html#partage" target="_blank" rel="noopener">Détail</a></span></label>
-        <button type="submit" class="btn big">Créer mon compte</button></form>
-        <p class="center small muted">Déjà un compte ? ${link('login', 'Se connecter')}</p>`;
-    else if (mode === 'forgot') body = `<h2>Mot de passe oublié</h2><p class="small">Entre l’adresse de ton compte : tu recevras un lien pour choisir un nouveau mot de passe.</p>
-        <form data-form="forgot">${mail}<button type="submit" class="btn big">Envoyer le lien</button></form>
-        <p class="center">${link('login', '← Retour à la connexion')}</p>`;
-    else if (mode === 'sent') body = `<h2>E-mail envoyé</h2><p>Si un compte existe pour <b>${h(ui.authEmail)}</b>, un e-mail avec un lien vient de partir. Le lien est valable 1 heure. Pense à regarder dans les spams.</p>
-        <p class="small muted">Ouvre le lien sur ce téléphone : l’app s’ouvre sur l’écran « Nouveau mot de passe ».</p>
-        <p class="center">${link('login', '← Retour à la connexion')}</p>`;
-    else if (mode === 'confirm') body = `<h2>Confirme ton adresse</h2><p>Compte créé. Un e-mail de confirmation est parti à <b>${h(ui.authEmail)}</b>. Clique sur le lien qu’il contient : l’app s’ouvre et te connecte.</p>
-        <p class="small muted">Rien reçu après quelques minutes ? Regarde dans les spams.</p>
-        <p class="center">${link('login', 'J’ai confirmé : me connecter')}</p>`;
-    else body = `<h2>Nouveau mot de passe</h2><form data-form="reset">
-        <label>Nouveau mot de passe <span class="small muted">(8 caractères minimum, lettres et chiffres)</span><input id="a-pass" type="password" autocomplete="new-password" minlength="8" required></label>
-        <label>Confirme le mot de passe<input id="a-pass2" type="password" autocomplete="new-password" minlength="8" required></label>
-        <button type="submit" class="btn big">Enregistrer</button></form>
-        ${CL.user && state.onboarded ? `<p class="center">${link('cancel', 'Annuler')}</p>` : ''}`;
+    if (mode === 'login') body = `<h2>${_t('Connexion')}</h2><form data-form="login">${mail}
+        <label>${_t('Mot de passe')}<input id="a-pass" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="btn big">${_t('Se connecter')}</button></form>
+        <p class="center">${link('forgot', _t('Mot de passe oublié ?'))}</p>
+        <p class="center small muted">${_t('Pas encore de compte ?')} ${link('signup', _t('Créer un compte'))}</p>`;
+    else if (mode === 'signup') body = `<h2>${_t('Créer un compte')}</h2><form data-form="signup">${mail}
+        <label>${_t('Mot de passe')} <span class="small muted">(${_t('8 caractères minimum, lettres et chiffres')})</span><input id="a-pass" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>${_t('Confirme le mot de passe')}<input id="a-pass2" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label class="inline check-line"><input type="checkbox" id="a-terms"><span>${_t('J’accepte que mes données, y compris de santé (blessures, douleurs, forme), soient enregistrées dans mon compte pour faire fonctionner l’app.')} <a href="privacy.html" target="_blank" rel="noopener">${_t('Politique de confidentialité')}</a></span></label>
+        <label class="inline check-line"><input type="checkbox" id="a-share"><span><b>${_t('Facultatif')}</b> : ${_t('je partage mes données pseudonymisées (sans nom, e-mail ni texte libre) pour améliorer les programmes. Modifiable à tout moment dans le Profil.')} <a href="privacy.html#partage" target="_blank" rel="noopener">${_t('Détail')}</a></span></label>
+        <button type="submit" class="btn big">${_t('Créer mon compte')}</button></form>
+        <p class="center small muted">${_t('Déjà un compte ?')} ${link('login', _t('Se connecter'))}</p>`;
+    else if (mode === 'forgot') body = `<h2>${_t('Mot de passe oublié')}</h2><p class="small">${_t('Entre l’adresse de ton compte : tu recevras un lien pour choisir un nouveau mot de passe.')}</p>
+        <form data-form="forgot">${mail}<button type="submit" class="btn big">${_t('Envoyer le lien')}</button></form>
+        <p class="center">${link('login', _t('← Retour à la connexion'))}</p>`;
+    else if (mode === 'sent') body = `<h2>${_t('E-mail envoyé')}</h2><p>${_t('Si un compte existe pour')} <b>${h(ui.authEmail)}</b>, ${_t('un e-mail avec un lien vient de partir. Le lien est valable 1 heure. Pense à regarder dans les spams.')}</p>
+        <p class="small muted">${_t('Ouvre le lien sur ce téléphone : l’app s’ouvre sur l’écran « Nouveau mot de passe ».')}</p>
+        <p class="center">${link('login', _t('← Retour à la connexion'))}</p>`;
+    else if (mode === 'confirm') body = `<h2>${_t('Confirme ton adresse')}</h2><p>${_t('Compte créé. Un e-mail de confirmation est parti à')} <b>${h(ui.authEmail)}</b>${_t('. Clique sur le lien qu’il contient : l’app s’ouvre et te connecte.')}</p>
+        <p class="small muted">${_t('Rien reçu après quelques minutes ? Regarde dans les spams.')}</p>
+        <p class="center">${link('login', _t('J’ai confirmé : me connecter'))}</p>`;
+    else body = `<h2>${_t('Nouveau mot de passe')}</h2><form data-form="reset">
+        <label>${_t('Nouveau mot de passe')} <span class="small muted">(${_t('8 caractères minimum, lettres et chiffres')})</span><input id="a-pass" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>${_t('Confirme le mot de passe')}<input id="a-pass2" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit" class="btn big">${_t('Enregistrer')}</button></form>
+        ${CL.user && state.onboarded ? `<p class="center">${link('cancel', _t('Annuler'))}</p>` : ''}`;
     return `<section class="authpage"><div class="auth-photo"></div>
-      <div class="auth-box"><h1 class="logo">${APP_NAME}</h1><p class="tagline">Ton préparateur physique de poche.</p>${msg}<div class="card">${body}</div>
-      <p class="hint center">Tes données sont protégées : chaque compte ne peut lire que ses propres données. <a href="privacy.html" target="_blank" rel="noopener">Confidentialité</a></p></div></section>`;
+      <div class="auth-box"><h1 class="logo">${APP_NAME}</h1><p class="tagline">${_t('Ton préparateur physique de poche.')}</p>${msg}<div class="card">${body}</div>
+      <p class="hint center">${_t('Tes données sont protégées : chaque compte ne peut lire que ses propres données.')} <a href="privacy.html" target="_blank" rel="noopener">${_t('Confidentialité')}</a></p></div></section>`;
   }
 
   function accountCard() {
@@ -248,10 +250,10 @@
   }
 
   async function logout() {
-    if (!confirm('Se déconnecter ? Les données de ce téléphone seront effacées. Elles restent dans ton compte.')) return;
+    if (!confirm(_t('Se déconnecter ? Les données de ce téléphone seront effacées. Elles restent dans ton compte.'))) return;
     clearTimeout(syncTimer);
     try { await CL.data.push(state); }
-    catch (e) { if (!confirm('Synchronisation impossible (' + CL.message(e) + ')\nLes dernières modifications seront perdues. Se déconnecter quand même ?')) return; }
+    catch (e) { if (!confirm(_t('Synchronisation impossible (') + CL.message(e) + _t(')\nLes dernières modifications seront perdues. Se déconnecter quand même ?'))) return; }
     await CL.auth.signOut();
     localStorage.removeItem(STORAGE_NAME); state = load();
     clearTeamData();
@@ -260,7 +262,7 @@
   }
 
   async function deleteAccount() {
-    const ok = prompt('Supprimer le compte efface toutes tes données (compte, téléphone et données partagées). Cette action est définitive.\n\nPour confirmer, écris SUPPRIMER :');
+    const ok = prompt(_t('Supprimer le compte efface toutes tes données (compte, téléphone et données partagées). Cette action est définitive.\n\nPour confirmer, écris SUPPRIMER :'));
     if (ok !== 'SUPPRIMER') return;
     if (role() === 'coach' || (state.coach && state.coach.teamId)) await removeCoachFiles();
     try { await CL.data.deleteAccount(); }
@@ -268,7 +270,7 @@
     clearTimeout(syncTimer);
     localStorage.removeItem(STORAGE_NAME); state = load();
     clearTeamData();
-    Object.assign(ui, { tab: 'today', step: 0, auth: 'login', authMsg: '', authInfo: 'Compte supprimé. Toutes tes données ont été effacées.', pickRole: false });
+    Object.assign(ui, { tab: 'today', step: 0, auth: 'login', authMsg: '', authInfo: _t('Compte supprimé. Toutes tes données ont été effacées.'), pickRole: false });
     render();
   }
 
@@ -277,7 +279,7 @@
     Object.assign(coach, { loaded: false, teams: [], members: [], progress: {}, docs: [], notes: {}, error: '' });
   }
 
-  window.addEventListener('agon-signed-out', () => { ui.auth = 'login'; ui.authMsg = 'Session expirée. Reconnecte-toi.'; render(); });
+  window.addEventListener('agon-signed-out', () => { ui.auth = 'login'; ui.authMsg = _t('Session expirée. Reconnecte-toi.'); render(); });
   window.addEventListener('online', () => scheduleSync(500));
   document.addEventListener('visibilitychange', () => {
     if (!CL.enabled || !CL.user) return;
@@ -290,7 +292,7 @@
   /* ================= INSTALLATION SUR LE TÉLÉPHONE ================= */
   let installEvt = null; // proposé par Chrome / Edge / Samsung Internet sur Android
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; render(); });
-  window.addEventListener('appinstalled', () => { installEvt = null; toast(APP_NAME + ' est installée'); render(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast(APP_NAME + _t(' est installée')); render(); });
   const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function installCard(force) {
@@ -306,19 +308,19 @@
   /* ================= ACCUEIL (QUESTIONNAIRE) ================= */
   const STEPS = [
     { id: 'welcome', title: '' },
-    { id: 'identity', title: 'Qui êtes-vous ?' },
-    { id: 'body', title: 'Vos mensurations' },
-    { id: 'sport', title: 'Votre sport' },
-    { id: 'positions', title: 'Votre poste' },
-    { id: 'experience', title: 'Expérience en musculation' },
-    { id: 'equipment', title: 'Matériel disponible' },
-    { id: 'week', title: 'Votre semaine type' },
-    { id: 'season', title: 'Calendrier de la saison' },
-    { id: 'team', title: 'Ton équipe' },
-    { id: 'program', title: 'Programme existant' },
-    { id: 'recovery', title: 'Sommeil et alimentation' },
-    { id: 'injuries', title: 'Blessures' },
-    { id: 'summary', title: 'Récapitulatif' },
+    { id: 'identity', title: _t('Qui êtes-vous ?') },
+    { id: 'body', title: _t('Vos mensurations') },
+    { id: 'sport', title: _t('Votre sport') },
+    { id: 'positions', title: _t('Votre poste') },
+    { id: 'experience', title: _t('Expérience en musculation') },
+    { id: 'equipment', title: _t('Matériel disponible') },
+    { id: 'week', title: _t('Votre semaine type') },
+    { id: 'season', title: _t('Calendrier de la saison') },
+    { id: 'team', title: _t('Ton équipe') },
+    { id: 'program', title: _t('Programme existant') },
+    { id: 'recovery', title: _t('Sommeil et alimentation') },
+    { id: 'injuries', title: _t('Blessures') },
+    { id: 'summary', title: _t('Récapitulatif') },
   ];
 
   function stepBody(id) {
@@ -326,96 +328,96 @@
     switch (id) {
       case 'welcome': return `
         <div class="hero"><div class="logo">${APP_NAME}</div>
-          <p class="lead">Votre préparateur physique de poche. Un programme adapté à votre poste, votre saison, votre récupération et vos blessures.</p></div>
+          <p class="lead">${_t('Votre préparateur physique de poche. Un programme adapté à votre poste, votre saison, votre récupération et vos blessures.')}</p></div>
         <div class="personas">${PERSONAS.map(x => `<div class="persona" style="--pc:${x.color}">${personaSVG(x.pose, x.color, x.hair)}<b>${h(x.title)}</b><span>${h(x.text)}</span></div>`).join('')}</div>
-        <div class="card warn"><b>Important.</b> Cette application donne des conseils de préparation physique. Elle ne remplace pas un médecin ni un kinésithérapeute. En cas de blessure récente, de douleur forte ou de symptôme dans un bras ou une jambe (fourmillements, perte de force), consultez avant de vous entraîner.</div>`;
+        <div class="card warn"><b>${_t('Important.')}</b> ${_t('Cette application donne des conseils de préparation physique. Elle ne remplace pas un médecin ni un kinésithérapeute. En cas de blessure récente, de douleur forte ou de symptôme dans un bras ou une jambe (fourmillements, perte de force), consultez avant de vous entraîner.')}</div>`;
       case 'identity': return `
-        <div class="card warn small"><b>Important.</b> Cette application donne des conseils de préparation physique. Elle ne remplace pas un médecin ni un kinésithérapeute. En cas de blessure récente, de douleur forte ou de symptôme dans un bras ou une jambe (fourmillements, perte de force), consultez avant de vous entraîner.</div>
-        <label>Prénom<input data-f="name" value="${h(p.name)}" autocomplete="given-name"></label>
-        <label>Sexe<select data-f="sex">${opt('', '— choisir —', p.sex)}${opt('homme', 'Homme', p.sex)}${opt('femme', 'Femme', p.sex)}</select></label>
-        <p class="hint">Le sexe change certaines priorités : prévention du genou (ligament croisé), travail du cou, nutrition (fer) et suivi du cycle si vous le souhaitez.</p>
-        <label>Âge<input data-f="age" type="number" inputmode="numeric" min="12" max="70" value="${h(p.age)}"></label>`;
+        <div class="card warn small"><b>${_t('Important.')}</b> ${_t('Cette application donne des conseils de préparation physique. Elle ne remplace pas un médecin ni un kinésithérapeute. En cas de blessure récente, de douleur forte ou de symptôme dans un bras ou une jambe (fourmillements, perte de force), consultez avant de vous entraîner.')}</div>
+        <label>${_t('Prénom')}<input data-f="name" value="${h(p.name)}" autocomplete="given-name"></label>
+        <label>${_t('Sexe')}<select data-f="sex">${opt('', _t('— choisir —'), p.sex)}${opt('homme', _t('Homme'), p.sex)}${opt('femme', _t('Femme'), p.sex)}</select></label>
+        <p class="hint">${_t('Le sexe change certaines priorités : prévention du genou (ligament croisé), travail du cou, nutrition (fer) et suivi du cycle si vous le souhaitez.')}</p>
+        <label>${_t('Âge')}<input data-f="age" type="number" inputmode="numeric" min="12" max="70" value="${h(p.age)}"></label>`;
       case 'body': return `
-        <label>Taille (cm)<input data-f="height" type="number" inputmode="numeric" value="${h(p.height)}"></label>
-        <label>Poids (kg)<input data-f="weight" type="number" inputmode="decimal" step="0.1" value="${h(p.weight)}"></label>`;
+        <label>${_t('Taille (cm)')}<input data-f="height" type="number" inputmode="numeric" value="${h(p.height)}"></label>
+        <label>${_t('Poids (kg)')}<input data-f="weight" type="number" inputmode="decimal" step="0.1" value="${h(p.weight)}"></label>`;
       case 'sport': return `
-        <label>Sport pratiqué<select data-f="sport">${opt('rugby', 'Rugby', p.sport)}<option disabled>Football (bientôt)</option><option disabled>Hockey (bientôt)</option></select></label>
-        <fieldset><legend>Formats joués</legend>
-          <label class="inline"><input type="checkbox" data-arr="formats" value="XV" ${chk(p.formats.includes('XV'))}> Rugby à XV</label>
-          <label class="inline"><input type="checkbox" data-arr="formats" value="7" ${chk(p.formats.includes('7'))}> Rugby à 7</label>
+        <label>${_t('Sport pratiqué')}<select data-f="sport">${opt('rugby', _t('Rugby'), p.sport)}<option disabled>${_t('Football (bientôt)')}</option><option disabled>${_t('Hockey (bientôt)')}</option></select></label>
+        <fieldset><legend>${_t('Formats joués')}</legend>
+          <label class="inline"><input type="checkbox" data-arr="formats" value="XV" ${chk(p.formats.includes('XV'))}> ${_t('Rugby à XV')}</label>
+          <label class="inline"><input type="checkbox" data-arr="formats" value="7" ${chk(p.formats.includes('7'))}> ${_t('Rugby à 7')}</label>
         </fieldset>
-        <label>Niveau<select data-f="level">${RC.LEVELS.map(l => opt(l.id, l.label, p.level)).join('')}</select></label>`;
+        <label>${_t('Niveau')}<select data-f="level">${RC.LEVELS.map(l => opt(l.id, l.label, p.level)).join('')}</select></label>`;
       case 'positions': return `
-        <label>Poste principal<select data-pos="0"><option value="">— choisir —</option>${RC.POSITIONS.map(x => opt(x.id, x.label, p.positions[0])).join('')}</select></label>
-        <label>Deuxième poste (facultatif)<select data-pos="1"><option value="">Aucun</option>${RC.POSITIONS.map(x => opt(x.id, x.label, p.positions[1])).join('')}</select></label>
-        ${p.positions[0] ? `<div class="card info"><b>Priorités pour ce poste :</b> ${h(RC.POSITION[p.positions[0]].note)}</div>` : ''}`;
+        <label>${_t('Poste principal')}<select data-pos="0"><option value="">— ${_t('choisir')} —</option>${RC.POSITIONS.map(x => opt(x.id, x.label, p.positions[0])).join('')}</select></label>
+        <label>${_t('Deuxième poste (facultatif)')}<select data-pos="1"><option value="">${_t('Aucun')}</option>${RC.POSITIONS.map(x => opt(x.id, x.label, p.positions[1])).join('')}</select></label>
+        ${p.positions[0] ? `<div class="card info"><b>${_t('Priorités pour ce poste :')}</b> ${h(RC.POSITION[p.positions[0]].note)}</div>` : ''}`;
       case 'experience': return `
-        <label>Expérience en musculation<select data-f="experience">
-          ${opt('debutant', 'Débutant (moins d\'un an)', p.experience)}${opt('intermediaire', 'Intermédiaire (1 à 3 ans)', p.experience)}${opt('avance', 'Avancé (plus de 3 ans)', p.experience)}</select></label>
-        <label class="inline"><input type="checkbox" data-f="knowsClean" ${chk(p.knowsClean)}> Je maîtrise l'épaulé (power clean)</label>
-        <p class="hint">Charges maximales approximatives (1 répétition). Laissez vide si vous ne savez pas : l'application utilisera l'effort ressenti (RPE).</p>
+        <label>${_t('Expérience en musculation')}<select data-f="experience">
+          ${opt('debutant', _t('Débutant (moins d\'un an)'), p.experience)}${opt('intermediaire', _t('Intermédiaire (1 à 3 ans)'), p.experience)}${opt('avance', _t('Avancé (plus de 3 ans)'), p.experience)}</select></label>
+        <label class="inline"><input type="checkbox" data-f="knowsClean" ${chk(p.knowsClean)}> ${_t('Je maîtrise l\'épaulé (power clean)')}</label>
+        <p class="hint">${_t('Charges maximales approximatives (1 répétition). Laissez vide si vous ne savez pas : l\'application utilisera l\'effort ressenti (RPE).')}</p>
         <div class="grid2">
-          <label>Squat (kg)<input data-max="squat" type="number" inputmode="decimal" value="${h(p.maxes.squat)}"></label>
-          <label>Développé couché (kg)<input data-max="bench" type="number" inputmode="decimal" value="${h(p.maxes.bench)}"></label>
-          <label>Soulevé de terre (kg)<input data-max="deadlift" type="number" inputmode="decimal" value="${h(p.maxes.deadlift)}"></label>
-          <label>Tractions max (rép.)<input data-max="pullups" type="number" inputmode="numeric" value="${h(p.maxes.pullups)}"></label>
+          <label>${_t('Squat (kg)')}<input data-max="squat" type="number" inputmode="decimal" value="${h(p.maxes.squat)}"></label>
+          <label>${_t('Développé couché (kg)')}<input data-max="bench" type="number" inputmode="decimal" value="${h(p.maxes.bench)}"></label>
+          <label>${_t('Soulevé de terre (kg)')}<input data-max="deadlift" type="number" inputmode="decimal" value="${h(p.maxes.deadlift)}"></label>
+          <label>${_t('Tractions max (rép.)')}<input data-max="pullups" type="number" inputmode="numeric" value="${h(p.maxes.pullups)}"></label>
         </div>`;
       case 'equipment': return `
-        <label class="inline"><input type="checkbox" data-f="gym" ${chk(p.gym)}> J'ai accès à une salle de musculation complète</label>
-        <fieldset><legend>Matériel à la maison</legend>
-          <label class="inline"><input type="checkbox" data-arr="homeEquip" value="barre" ${chk(p.homeEquip.includes('barre'))}> Barre de traction</label>
-          <label class="inline"><input type="checkbox" data-arr="homeEquip" value="elastique" ${chk(p.homeEquip.includes('elastique'))}> Élastique(s) de résistance</label>
+        <label class="inline"><input type="checkbox" data-f="gym" ${chk(p.gym)}> ${_t('J\'ai accès à une salle de musculation complète')}</label>
+        <fieldset><legend>${_t('Matériel à la maison')}</legend>
+          <label class="inline"><input type="checkbox" data-arr="homeEquip" value="barre" ${chk(p.homeEquip.includes('barre'))}> ${_t('Barre de traction')}</label>
+          <label class="inline"><input type="checkbox" data-arr="homeEquip" value="elastique" ${chk(p.homeEquip.includes('elastique'))}> ${_t('Élastique(s) de résistance')}</label>
         </fieldset>
-        <label>Durée habituelle d'une séance perso<select data-f="sessionMinutes">${[30, 45, 60, 75, 90].map(m => opt(m, m + ' min', p.sessionMinutes)).join('')}</select></label>`;
+        <label>${_t('Durée habituelle d\'une séance perso')}<select data-f="sessionMinutes">${[30, 45, 60, 75, 90].map(m => opt(m, m + ' min', p.sessionMinutes)).join('')}</select></label>`;
       case 'week': return `
-        <p class="hint">Pour chaque jour : entraînement avec l'équipe, et possibilité de faire une séance seul (à la salle ou à la maison).</p>
-        <table class="weektable"><thead><tr><th></th><th>Équipe</th><th>Séance seul</th></tr></thead><tbody>
+        <p class="hint">${_t('Pour chaque jour : entraînement avec l\'équipe, et possibilité de faire une séance seul (à la salle ou à la maison).')}</p>
+        <table class="weektable"><thead><tr><th></th><th>${_t('Équipe')}</th><th>${_t('Séance seul')}</th></tr></thead><tbody>
         ${RC.DAYS.map((d, i) => `<tr><td>${d}</td>
           <td><input type="checkbox" data-day="${i}" data-k="team" ${chk(p.week[i].team)}></td>
-          <td><select data-day="${i}" data-k="solo">${opt('none', 'Indisponible', p.week[i].solo)}${opt('maison', 'Maison / dehors', p.week[i].solo)}${p.gym ? opt('salle', 'Salle', p.week[i].solo) : ''}</select></td></tr>`).join('')}
+          <td><select data-day="${i}" data-k="solo">${opt('none', _t('Indisponible'), p.week[i].solo)}${opt('maison', _t('Maison / dehors'), p.week[i].solo)}${p.gym ? opt('salle', _t('Salle'), p.week[i].solo) : ''}</select></td></tr>`).join('')}
         </tbody></table>
-        <label>Nombre maximum de séances perso par semaine<select data-f="maxSessions">${[2, 3, 4, 5, 6].map(m => opt(m, m, p.maxSessions)).join('')}</select></label>`;
+        <label>${_t('Nombre maximum de séances perso par semaine')}<select data-f="maxSessions">${[2, 3, 4, 5, 6].map(m => opt(m, m, p.maxSessions)).join('')}</select></label>`;
       case 'season': return `
-        <p class="hint">Ajoutez vos matchs et tournois. L'application calcule la phase (préparation, force, puissance, affûtage, maintien) à partir de ces dates.</p>
+        <p class="hint">${_t('Ajoutez vos matchs et tournois. L\'application calcule la phase (préparation, force, puissance, affûtage, maintien) à partir de ces dates.')}</p>
         <div class="row">
           <input type="date" id="m-date">
-          <select id="m-type">${opt('XV', 'XV')}${opt('7', 'À 7')}</select>
+          <select id="m-type">${opt('XV', 'XV')}${opt('7', _t('À 7'))}</select>
         </div>
-        <div class="row"><input id="m-label" placeholder="Adversaire / lieu (facultatif)"><label class="inline small"><input type="checkbox" id="m-tent"> si qualifiés</label></div>
-        <button class="btn secondary" data-action="add-match">+ Ajouter</button>
+        <div class="row"><input id="m-label" placeholder="${h(_t('Adversaire / lieu (facultatif)'))}"><label class="inline small"><input type="checkbox" id="m-tent"> ${_t('si qualifiés')}</label></div>
+        <button class="btn secondary" data-action="add-match">+ ${_t('Ajouter')}</button>
         <ul class="list">${RC.D && P().matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map(m => `
           <li><span><b>${h(D.nice(m.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</b> · ${h(matchLabel(m))}</span>
-          <button class="icon" data-action="del-match" data-id="${m.id}" aria-label="Supprimer">✕</button></li>`).join('')}</ul>`;
+          <button class="icon" data-action="del-match" data-id="${m.id}" aria-label="${h(_t('Supprimer'))}">✕</button></li>`).join('')}</ul>`;
       case 'recovery': return `
-        <h3>Sommeil</h3>
-        <label>Heures de sommeil par nuit (moyenne)<input data-sleep="hours" type="number" step="0.5" min="3" max="12" value="${h(p.sleep.hours)}"></label>
-        <label>Qualité du sommeil<select data-sleep="quality">${[1, 2, 3, 4, 5].map(v => opt(v, ['', 'Très mauvaise', 'Mauvaise', 'Moyenne', 'Bonne', 'Très bonne'][v], p.sleep.quality)).join('')}</select></label>
-        <label class="inline"><input type="checkbox" data-sleep="screens" ${chk(p.sleep.screens)}> J'utilise des écrans juste avant de dormir</label>
-        <label class="inline"><input type="checkbox" data-sleep="irregular" ${chk(p.sleep.irregular)}> Mes horaires de coucher sont irréguliers</label>
-        ${p.sex === 'femme' ? `<h3>Santé féminine</h3>
-        <label class="inline"><input type="checkbox" data-fem="track" ${chk(p.female.track)}> Suivre mes symptômes liés au cycle dans le bilan du jour</label>
-        <label class="inline"><input type="checkbox" data-fem="irregular" ${chk(p.female.irregular)}> Mes cycles sont irréguliers ou absents depuis plus de 3 mois</label>
-        <label class="inline"><input type="checkbox" data-fem="pregnant" ${chk(p.female.pregnant)}> Je suis enceinte ou j'ai accouché il y a moins de 12 mois</label>` : ''}
-        <h3>Alimentation</h3>
+        <h3>${_t('Sommeil')}</h3>
+        <label>${_t('Heures de sommeil par nuit (moyenne)')}<input data-sleep="hours" type="number" step="0.5" min="3" max="12" value="${h(p.sleep.hours)}"></label>
+        <label>${_t('Qualité du sommeil')}<select data-sleep="quality">${[1, 2, 3, 4, 5].map(v => opt(v, ['', _t('Très mauvaise'), _t('Mauvaise'), _t('Moyenne'), _t('Bonne'), _t('Très bonne')][v], p.sleep.quality)).join('')}</select></label>
+        <label class="inline"><input type="checkbox" data-sleep="screens" ${chk(p.sleep.screens)}> ${_t('J\'utilise des écrans juste avant de dormir')}</label>
+        <label class="inline"><input type="checkbox" data-sleep="irregular" ${chk(p.sleep.irregular)}> ${_t('Mes horaires de coucher sont irréguliers')}</label>
+        ${p.sex === 'femme' ? `<h3>${_t('Santé féminine')}</h3>
+        <label class="inline"><input type="checkbox" data-fem="track" ${chk(p.female.track)}> ${_t('Suivre mes symptômes liés au cycle dans le bilan du jour')}</label>
+        <label class="inline"><input type="checkbox" data-fem="irregular" ${chk(p.female.irregular)}> ${_t('Mes cycles sont irréguliers ou absents depuis plus de 3 mois')}</label>
+        <label class="inline"><input type="checkbox" data-fem="pregnant" ${chk(p.female.pregnant)}> ${_t('Je suis enceinte ou j\'ai accouché il y a moins de 12 mois')}</label>` : ''}
+        <h3>${_t('Alimentation')}</h3>
         ${RC.NUTRI_Q.map(q => `<div class="yn"><span>${h(q.q)}</span><div>
-          <button class="chip ${p.nutrition[q.id] === true ? 'on' : ''}" data-action="nutri" data-id="${q.id}" data-v="1">Oui</button>
-          <button class="chip ${p.nutrition[q.id] === false ? 'on' : ''}" data-action="nutri" data-id="${q.id}" data-v="0">Non</button></div></div>`).join('')}`;
+          <button class="chip ${p.nutrition[q.id] === true ? 'on' : ''}" data-action="nutri" data-id="${q.id}" data-v="1">${_t('Oui')}</button>
+          <button class="chip ${p.nutrition[q.id] === false ? 'on' : ''}" data-action="nutri" data-id="${q.id}" data-v="0">${_t('Non')}</button></div></div>`).join('')}`;
       case 'injuries': return injuryEditor();
       case 'team': {
-        if (!canCloud()) return '<p class="hint">Rejoindre l’équipe de ton préparateur physique demande un compte. Tu peux passer cette étape.</p>';
-        if (!state.team) return `<p>Ton préparateur physique utilise ${APP_NAME} ? Entre le code de l’équipe : ses programmes et documents arrivent dans ton app, adaptés à toi.</p>${teamJoinForm()}<p class="hint">Pas de code ? Passe cette étape : tu pourras rejoindre une équipe plus tard (Profil → Mon équipe).</p>`;
-        return `<div class="card info"><p>✓ Tu fais partie de <b>${h(state.team.name)}</b>${state.team.coachName ? ' (préparateur : ' + h(state.team.coachName) + ')' : ''}.</p></div>
+        if (!canCloud()) return '<p class="hint">' + _t('Rejoindre l’équipe de ton préparateur physique demande un compte. Tu peux passer cette étape.') + '</p>';
+        if (!state.team) return `<p>${_t('Ton préparateur physique utilise')} ${APP_NAME} ${_t('? Entre le code de l’équipe : ses programmes et documents arrivent dans ton app, adaptés à toi.')}</p>${teamJoinForm()}<p class="hint">${_t('Pas de code ? Passe cette étape : tu pourras rejoindre une équipe plus tard (Profil → Mon équipe).')}</p>`;
+        return `<div class="card info"><p>✓ ${_t('Tu fais partie de')} <b>${h(state.team.name)}</b>${state.team.coachName ? _t(' (préparateur : ') + h(state.team.coachName) + ')' : ''}.</p></div>
           ${teamShareBlock()}
-          ${myTeamDocs().filter(d => d.kind === 'program').map(d => `<div class="card"><p>📋 <b>${h(d.title)}</b></p>${P().program.source && P().program.source.docId === d.id ? '<p class="small">✓ Programme suivi</p>' : `<button class="btn small" data-action="doc-follow" data-id="${d.id}">Suivre ce programme</button>`}</div>`).join('')}`;
+          ${myTeamDocs().filter(d => d.kind === 'program').map(d => `<div class="card"><p>📋 <b>${h(d.title)}</b></p>${P().program.source && P().program.source.docId === d.id ? '<p class="small">✓ ' + _t('Programme suivi') + '</p>' : `<button class="btn small" data-action="doc-follow" data-id="${d.id}">${_t('Suivre ce programme')}</button>`}</div>`).join('')}`;
       }
       case 'program': return programEditor();
       case 'summary': {
         const s = summaryLines();
-        return `<h3 class="facts-title">Identité & mensurations</h3>${identityFacts()}
-          <h3 class="facts-title">Rugby</h3>${sportFacts()}
-          <h3 class="facts-title">Semaine type</h3>${weekFacts()}
+        return `<h3 class="facts-title">${_t('Identité & mensurations')}</h3>${identityFacts()}
+          <h3 class="facts-title">${_t('Rugby')}</h3>${sportFacts()}
+          <h3 class="facts-title">${_t('Semaine type')}</h3>${weekFacts()}
           <ul class="summary">${s.slice(4).map(x => `<li>${x}</li>`).join('')}</ul>
-          <p class="hint">Vous pourrez tout modifier plus tard dans l'onglet Profil.</p>`;
+          <p class="hint">${_t('Vous pourrez tout modifier plus tard dans l\'onglet Profil.')}</p>`;
       }
     }
     return '';
@@ -424,26 +426,26 @@
   function injuryEditor() {
     const p = P();
     return `
-      <p class="hint">Déclarez les blessures actuelles et les douleurs. L'application retire ou remplace les exercices à risque et ajoute un bloc de soins.</p>
+      <p class="hint">${_t('Déclarez les blessures actuelles et les douleurs. L\'application retire ou remplace les exercices à risque et ajoute un bloc de soins.')}</p>
       <ul class="list">${p.injuries.map(i => `
-        <li class="col"><div><b>${h(RC.injLabel(i))}</b> ${i.active === false ? '<span class="badge">guérie</span>' : ''}</div>
+        <li class="col"><div><b>${h(RC.injLabel(i))}</b> ${i.active === false ? '<span class="badge">' + _t('guérie') + '</span>' : ''}</div>
           <div class="row small">
             <select data-inj="${i.id}" data-k="stage">${RC.STAGES.map(s => opt(s.id, s.label, i.stage)).join('')}</select>
-            <label class="inline">Douleur <input type="number" min="0" max="10" data-inj="${i.id}" data-k="pain" value="${h(i.pain)}" style="width:4em">/10</label>
+            <label class="inline">${_t('Douleur')} <input type="number" min="0" max="10" data-inj="${i.id}" data-k="pain" value="${h(i.pain)}" style="width:4em">/10</label>
           </div>
           <div class="row small">
-            <button class="btn small secondary" data-action="toggle-inj" data-id="${i.id}">${i.active === false ? 'Réactiver' : 'Marquer guérie'}</button>
-            <button class="btn small danger" data-action="del-inj" data-id="${i.id}">Supprimer</button>
-          </div></li>`).join('') || '<li class="muted">Aucune blessure déclarée.</li>'}</ul>
-      <details class="card" ${p.injuries.length ? '' : 'open'}><summary>+ Ajouter une blessure</summary>
-        <label>Zone<select id="i-zone">${RC.ZONES.map(z => opt(z.id, z.label, ui.injZone || 'epaule')).join('')}</select></label>
-        <label>Côté<select id="i-side">${opt('g', 'Gauche')}${opt('d', 'Droit')}${opt('gd', 'Les deux')}${opt('na', 'Sans objet')}</select></label>
-        <label>Type<select id="i-type">${(RC.INJURY_TYPES[ui.injZone || 'epaule'] || []).map(t => opt(t, t)).join('')}</select></label>
-        <label>Stade<select id="i-stage">${RC.STAGES.map(s => opt(s.id, s.label, 'reeducation')).join('')}</select></label>
+            <button class="btn small secondary" data-action="toggle-inj" data-id="${i.id}">${i.active === false ? _t('Réactiver') : _t('Marquer guérie')}</button>
+            <button class="btn small danger" data-action="del-inj" data-id="${i.id}">${_t('Supprimer')}</button>
+          </div></li>`).join('') || '<li class="muted">' + _t('Aucune blessure déclarée.') + '</li>'}</ul>
+      <details class="card" ${p.injuries.length ? '' : 'open'}><summary>+ ${_t('Ajouter une blessure')}</summary>
+        <label>${_t('Zone')}<select id="i-zone">${RC.ZONES.map(z => opt(z.id, z.label, ui.injZone || 'epaule')).join('')}</select></label>
+        <label>${_t('Côté')}<select id="i-side">${opt('g', _t('Gauche'))}${opt('d', _t('Droit'))}${opt('gd', _t('Les deux'))}${opt('na', _t('Sans objet'))}</select></label>
+        <label>${_t('Type')}<select id="i-type">${(RC.INJURY_TYPES[ui.injZone || 'epaule'] || []).map(x => opt(x, _t(x))).join('')}</select></label>
+        <label>${_t('Stade')}<select id="i-stage">${RC.STAGES.map(s => opt(s.id, s.label, 'reeducation')).join('')}</select></label>
         <p class="hint" id="i-stage-desc">${h(RC.STAGE.reeducation.desc)}</p>
-        <label>Douleur actuelle (0-10)<input id="i-pain" type="number" min="0" max="10" value="3"></label>
-        <label>Note (facultatif)<input id="i-note" placeholder="ex. avis médical, consignes du kiné"></label>
-        <button class="btn secondary" data-action="add-inj">Ajouter</button>
+        <label>${_t('Douleur actuelle (0-10)')}<input id="i-pain" type="number" min="0" max="10" value="3"></label>
+        <label>${_t('Note (facultatif)')}<input id="i-note" placeholder="${h(_t('ex. avis médical, consignes du kiné'))}"></label>
+        <button class="btn secondary" data-action="add-inj">${_t('Ajouter')}</button>
       </details>`;
   }
 
@@ -451,42 +453,42 @@
 
   function programEditor() {
     const pr = P().program;
-    let body = `<p class="hint">Vous suivez déjà un programme (préparateur physique, club, application) ? L’app le suit, vérifie qu’il est compatible avec vos blessures et vos matchs, et propose les compléments qui manquent.</p>
-      <div class="row"><button class="chip ${pr.has ? '' : 'on'}" data-action="pg-has" data-v="0">Non, créez-le pour moi</button><button class="chip ${pr.has ? 'on' : ''}" data-action="pg-has" data-v="1">Oui, j’ai un programme</button></div>`;
+    let body = `<p class="hint">${_t('Vous suivez déjà un programme (préparateur physique, club, application) ? L’app le suit, vérifie qu’il est compatible avec vos blessures et vos matchs, et propose les compléments qui manquent.')}</p>
+      <div class="row"><button class="chip ${pr.has ? '' : 'on'}" data-action="pg-has" data-v="0">${_t('Non, créez-le pour moi')}</button><button class="chip ${pr.has ? 'on' : ''}" data-action="pg-has" data-v="1">${_t('Oui, j’ai un programme')}</button></div>`;
     if (!pr.has) return body;
-    body += `<label>Programme (texte collé ou fichier chargé)<textarea id="pg-text" rows="10" placeholder="${h(PG_EXAMPLE)}">${h(pr.text)}</textarea></label>
-      <details class="hint"><summary>Format attendu</summary><p>Une ligne <b># Jour – titre</b> par séance (ou <b># Séance A</b> : l’app choisit le jour), puis une ligne par exercice : <b>Nom : séries x répétitions @ charge</b>. Les charges en % sont converties en kg avec vos maxima. Ajoutez <b>## Semaine 2</b> pour un programme sur plusieurs semaines.</p>
-      <p>Tableau (Excel → CSV) : colonnes <b>semaine ; jour ; séance ; exercice ; séries ; répétitions ; charge ; notes</b>.</p></details>
-      <label>Ou charger un fichier texte / tableau (.txt, .csv)<input type="file" id="pg-file" accept=".csv,.txt,text/plain,text/csv"></label>
-      <label class="inline"><input type="checkbox" id="pg-csv" ${chk(pr.kind === 'csv')}> Le contenu est un tableau (CSV)</label>
-      <label>Date de début du programme<input type="date" id="pg-start" value="${h(pr.startDate || D.today())}"></label>
-      <button class="btn secondary" data-action="pg-parse">Analyser le programme</button>
-      <label>PDF ou photos du programme (pour consultation)<input type="file" id="pg-att" accept="application/pdf,image/*" multiple></label>
-      <p class="hint">L’application ne lit pas le contenu d’un PDF ou d’une photo : recopiez les séances dans le champ texte pour qu’elles soient analysées.</p>
-      <ul class="list">${pr.attachments.map(a => `<li><span>📎 ${h(a.name)}</span><span><button class="btn small secondary" data-action="pg-view" data-id="${a.id}">Ouvrir</button> <button class="icon" data-action="pg-del-att" data-id="${a.id}">✕</button></span></li>`).join('')}</ul>`;
+    body += `<label>${_t('Programme (texte collé ou fichier chargé)')}<textarea id="pg-text" rows="10" placeholder="${h(PG_EXAMPLE)}">${h(pr.text)}</textarea></label>
+      <details class="hint"><summary>${_t('Format attendu')}</summary><p>${_t('Une ligne')} <b>${_t('# Jour – titre')}</b> ${_t('par séance (ou')} <b>${_t('# Séance A')}</b> : ${_t('l’app choisit le jour), puis une ligne par exercice :')} <b>${_t('Nom : séries x répétitions @ charge')}</b>${_t('. Les charges en % sont converties en kg avec vos maxima. Ajoutez')} <b>${_t('## Semaine 2')}</b> ${_t('pour un programme sur plusieurs semaines.')}</p>
+      <p>${_t('Tableau (Excel → CSV) : colonnes')} <b>${_t('semaine ; jour ; séance ; exercice ; séries ; répétitions ; charge ; notes')}</b>.</p></details>
+      <label>${_t('Ou charger un fichier texte / tableau (.txt, .csv)')}<input type="file" id="pg-file" accept=".csv,.txt,text/plain,text/csv"></label>
+      <label class="inline"><input type="checkbox" id="pg-csv" ${chk(pr.kind === 'csv')}> ${_t('Le contenu est un tableau (CSV)')}</label>
+      <label>${_t('Date de début du programme')}<input type="date" id="pg-start" value="${h(pr.startDate || D.today())}"></label>
+      <button class="btn secondary" data-action="pg-parse">${_t('Analyser le programme')}</button>
+      <label>${_t('PDF ou photos du programme (pour consultation)')}<input type="file" id="pg-att" accept="application/pdf,image/*" multiple></label>
+      <p class="hint">${_t('L’application ne lit pas le contenu d’un PDF ou d’une photo : recopiez les séances dans le champ texte pour qu’elles soient analysées.')}</p>
+      <ul class="list">${pr.attachments.map(a => `<li><span>📎 ${h(a.name)}</span><span><button class="btn small secondary" data-action="pg-view" data-id="${a.id}">${_t('Ouvrir')}</button> <button class="icon" data-action="pg-del-att" data-id="${a.id}">✕</button></span></li>`).join('')}</ul>`;
     if (pr.sessions.length) body += `<div class="card info">${programSummary()}</div>`;
     return body;
   }
 
   function programSummary() {
     const pr = P().program;
-    if (!pr.has || !pr.sessions.length) return '<p class="muted">Aucun programme importé : l’application génère le programme.</p>';
+    if (!pr.has || !pr.sessions.length) return '<p class="muted">' + _t('Aucun programme importé : l’application génère le programme.') + '</p>';
     const items = pr.sessions.reduce((a, s) => a.concat(s.items), []);
     const unknown = [...new Set(items.filter(i => !i.exoId).map(i => i.name))];
-    const src = pr.source && pr.source.docId ? `<p>📋 Programme de ton préparateur : <b>${h(pr.source.title)}</b></p>` : '';
-    return `${src}<p><b>${pr.sessions.length} séance(s)</b> sur ${pr.weeks} semaine(s) · ${items.filter(i => i.exoId).length}/${items.length} exercices reconnus · ${pr.active ? '<span class="badge">actif</span>' : '<span class="badge gray">en pause</span>'}</p>
-      <ul class="tips">${pr.sessions.map(s => `<li>${s.week ? 'S' + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : 'Jour libre'} – ${h(s.title)} (${s.items.length} exercices)</li>`).join('')}</ul>
-      ${unknown.length ? `<p class="small muted">Non reconnus (non vérifiés) : ${h(unknown.join(', '))}</p>` : ''}
-      <button class="btn small secondary" data-action="pg-toggle">${pr.active ? 'Mettre en pause (revenir au programme généré)' : 'Réactiver le programme importé'}</button>
-      ${pr.source && pr.source.docId ? '<button class="btn small danger" data-action="doc-unfollow">Ne plus suivre ce programme</button>' : ''}`;
+    const src = pr.source && pr.source.docId ? `<p>📋 ${_t('Programme de ton préparateur :')} <b>${h(pr.source.title)}</b></p>` : '';
+    return `${src}<p><b>${pr.sessions.length} ${_t('séance(s)')}</b> ${_t('sur')} ${pr.weeks} ${_t('semaine(s)')} · ${items.filter(i => i.exoId).length}/${items.length} ${_t('exercices reconnus')} · ${pr.active ? '<span class="badge">' + _t('actif') + '</span>' : '<span class="badge gray">' + _t('en pause') + '</span>'}</p>
+      <ul class="tips">${pr.sessions.map(s => `<li>${s.week ? _t('S') + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : _t('Jour libre')} – ${h(s.title)} (${s.items.length} ${_t('exercices')})</li>`).join('')}</ul>
+      ${unknown.length ? `<p class="small muted">${_t('Non reconnus (non vérifiés) :')} ${h(unknown.join(', '))}</p>` : ''}
+      <button class="btn small secondary" data-action="pg-toggle">${pr.active ? _t('Mettre en pause (revenir au programme généré)') : _t('Réactiver le programme importé')}</button>
+      ${pr.source && pr.source.docId ? '<button class="btn small danger" data-action="doc-unfollow">' + _t('Ne plus suivre ce programme') + '</button>' : ''}`;
   }
 
   // Profils types illustrés (pictogrammes, aucune personne réelle).
   const PERSONAS = [
-    { pose: 'sprint', color: '#22c55e', title: 'Le finisseur', text: 'Ailier : vitesse max et appuis.' },
-    { pose: 'scrum', color: '#f97316', title: 'Le pilier', text: 'Force, cou et mêlée.' },
-    { pose: 'pass', color: '#a78bfa', title: 'La joueuse de 7', text: 'Efforts répétés et agilité.', hair: true },
-    { pose: 'catch', color: '#38bdf8', title: 'L’arrière', text: 'Jeu aérien et relance.' },
+    { pose: 'sprint', color: '#22c55e', title: _t('Le finisseur'), text: _t('Ailier : vitesse max et appuis.') },
+    { pose: 'scrum', color: '#f97316', title: _t('Le pilier'), text: _t('Force, cou et mêlée.') },
+    { pose: 'pass', color: '#a78bfa', title: _t('La joueuse de 7'), text: _t('Efforts répétés et agilité.'), hair: true },
+    { pose: 'catch', color: '#38bdf8', title: _t('L’arrière'), text: _t('Jeu aérien et relance.') },
   ];
   function personaSVG(pose, color, hair) {
     const F = {
@@ -510,12 +512,12 @@
     const solo = p.week.map((d, i) => d.solo !== 'none' ? RC.DAYS_SHORT[i] + (d.solo === 'salle' ? ' (salle)' : ' (maison)') : null).filter(Boolean).join(', ') || 'aucune';
     const bmi = p.height && p.weight ? (p.weight / Math.pow(p.height / 100, 2)).toFixed(1).replace('.', ',') : '—';
     return [
-      `<b>${h(p.name || 'Joueur')}</b> (${p.sex === 'femme' ? 'F' : 'H'}), ${h(p.age)} ans · ${h(p.height)} cm · ${h(p.weight)} kg (IMC ${bmi})`,
-      `Rugby ${p.formats.map(f => f === '7' ? 'à 7' : 'à XV').join(' + ')} · ${h((RC.LEVELS.find(l => l.id === p.level) || {}).label)}`,
-      `Poste : ${h(pos)}`,
-      `Équipe : ${h(team)} · Séances seul possibles : ${h(solo)} (max ${p.maxSessions}/semaine)`,
-      `${p.matches.length} match(s) / tournoi(s) au calendrier`,
-      `Blessures actives : ${RC.activeInjuries(p).map(i => h(RC.injLabel(i))).join(' ; ') || 'aucune'}`,
+      `<b>${h(p.name || _t('Joueur'))}</b> (${p.sex === 'femme' ? _t('F') : _t('H')}), ${h(p.age)} ${_t('ans')} · ${h(p.height)} cm · ${h(p.weight)} ${_t('kg (IMC')} ${bmi})`,
+      `${_t('Rugby')} ${p.formats.map(f => f === '7' ? _t('à 7') : _t('à XV')).join(' + ')} · ${h((RC.LEVELS.find(l => l.id === p.level) || {}).label)}`,
+      `${_t('Poste :')} ${h(pos)}`,
+      `${_t('Équipe :')} ${h(team)} · ${_t('Séances seul possibles :')} ${h(solo)} (${_t('max')} ${p.maxSessions}/${_t('semaine')})`,
+      `${p.matches.length} ${_t('match(s) / tournoi(s) au calendrier')}`,
+      `${_t('Blessures actives :')} ${RC.activeInjuries(p).map(i => h(RC.injLabel(i))).join(' ; ') || 'aucune'}`,
     ];
   }
 
@@ -527,16 +529,16 @@
       <dd class="${color || ''}">${value}${note ? `<small>${h(note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
   }
   const dash = v => (v === '' || v == null ? '—' : h(v));
-  const dayChips = list => list.length ? list.map(x => `<span class="daychip">${h(x)}</span>`).join('') : '<span class="muted">aucun</span>';
+  const dayChips = list => list.length ? list.map(x => `<span class="daychip">${h(x)}</span>`).join('') : '<span class="muted">' + _t('aucun') + '</span>';
   function identityFacts() {
     const p = P();
     const bmi = p.height && p.weight ? (p.weight / Math.pow(p.height / 100, 2)).toFixed(1).replace('.', ',') : '';
     return facts([
-      ['👤', 'Prénom', dash(p.name || 'Joueur'), ''],
-      ['⚧', 'Sexe', p.sex === 'femme' ? 'Femme' : p.sex === 'homme' ? 'Homme' : '—', ''],
-      ['🎂', 'Âge', p.age ? h(p.age) + ' ans' : '—', ''],
-      ['📏', 'Taille', p.height ? h(p.height) + ' cm' : '—', 'sky'],
-      ['⚖️', 'Poids', p.weight ? h(p.weight) + ' kg' : '—', 'sky'],
+      ['👤', _t('Prénom'), dash(p.name || _t('Joueur')), ''],
+      ['⚧', _t('Sexe'), p.sex === 'femme' ? _t('Femme') : p.sex === 'homme' ? _t('Homme') : '—', ''],
+      ['🎂', _t('Âge'), p.age ? h(p.age) + ' ans' : '—', ''],
+      ['📏', _t('Taille'), p.height ? h(p.height) + ' cm' : '—', 'sky'],
+      ['⚖️', _t('Poids'), p.weight ? h(p.weight) + ' kg' : '—', 'sky'],
       ['📊', 'IMC', bmi || '—', 'sky'],
     ]);
   }
@@ -545,53 +547,53 @@
     const lvl = ((RC.LEVELS.find(l => l.id === p.level) || {}).label || '—').split(' – ');
     const pos = p.positions.filter(Boolean).map(x => RC.POSITION[x].label);
     return facts([
-      ['🏉', 'Sport', 'Rugby ' + p.formats.map(f => f === '7' ? 'à 7' : 'à XV').join(' + '), 'red'],
-      ['🏆', 'Niveau', h(lvl[0]), 'red', lvl.slice(1).join(' – ')],
-      ['🎯', 'Poste', h(pos[0] || '—'), 'red', pos[1] ? 'Aussi : ' + pos[1] : ''],
+      ['🏉', _t('Sport'), _t('Rugby ') + p.formats.map(f => f === '7' ? _t('à 7') : _t('à XV')).join(' + '), 'red'],
+      ['🏆', _t('Niveau'), h(lvl[0]), 'red', lvl.slice(1).join(' – ')],
+      ['🎯', _t('Poste'), h(pos[0] || '—'), 'red', pos[1] ? _t('Aussi : ') + pos[1] : ''],
     ]);
   }
   function weekFacts() {
     const p = P();
     const team = p.week.map((d, i) => d.team ? RC.DAYS_SHORT[i] : null).filter(Boolean);
-    const solo = p.week.map((d, i) => d.solo !== 'none' ? RC.DAYS_SHORT[i] + (d.solo === 'salle' ? ' · salle' : ' · maison') : null).filter(Boolean);
+    const solo = p.week.map((d, i) => d.solo !== 'none' ? RC.DAYS_SHORT[i] + (d.solo === 'salle' ? _t(' · salle') : _t(' · maison')) : null).filter(Boolean);
     return facts([
-      ['👥', 'Entraînements d’équipe', dayChips(team), 'gold'],
-      ['🏋️', 'Séances seul possibles', dayChips(solo), 'green'],
-      ['🔢', 'Maximum par semaine', h(p.maxSessions) + ' séances', ''],
+      ['👥', _t('Entraînements d’équipe'), dayChips(team), 'gold'],
+      ['🏋️', _t('Séances seul possibles'), dayChips(solo), 'green'],
+      ['🔢', _t('Maximum par semaine'), h(p.maxSessions) + _t(' séances'), ''],
     ]);
   }
   function maxesFacts() {
     const m = P().maxes;
     return facts([
-      ['🦵', 'Squat', m.squat ? h(m.squat) + ' kg' : '—', 'sky'],
-      ['💪', 'Développé couché', m.bench ? h(m.bench) + ' kg' : '—', 'sky'],
-      ['🏋️', 'Soulevé de terre', m.deadlift ? h(m.deadlift) + ' kg' : '—', 'sky'],
-      ['🧗', 'Tractions', m.pullups ? h(m.pullups) + ' rép.' : '—', 'sky'],
+      ['🦵', _t('Squat'), m.squat ? h(m.squat) + ' kg' : '—', 'sky'],
+      ['💪', _t('Développé couché'), m.bench ? h(m.bench) + ' kg' : '—', 'sky'],
+      ['🏋️', _t('Soulevé de terre'), m.deadlift ? h(m.deadlift) + ' kg' : '—', 'sky'],
+      ['🧗', _t('Tractions'), m.pullups ? h(m.pullups) + _t(' rép.') : '—', 'sky'],
     ]);
   }
 
   function validateStep(id) {
     const p = P();
-    if (id === 'identity' && !p.name.trim()) return 'Indiquez votre prénom.';
-    if (id === 'identity' && !(p.age > 0)) return 'Indiquez votre âge.';
-    if (id === 'identity' && !p.sex) return 'Indiquez votre sexe.';
-    if (id === 'body' && (!(p.height > 0) || !(p.weight > 0))) return 'Indiquez votre taille et votre poids.';
-    if (id === 'sport' && !p.formats.length) return 'Choisissez au moins un format.';
-    if (id === 'positions' && !p.positions[0]) return 'Choisissez votre poste principal.';
-    if (id === 'week' && !p.week.some(d => d.solo !== 'none')) return 'Indiquez au moins un jour disponible pour une séance seul.';
+    if (id === 'identity' && !p.name.trim()) return _t('Indiquez votre prénom.');
+    if (id === 'identity' && !(p.age > 0)) return _t('Indiquez votre âge.');
+    if (id === 'identity' && !p.sex) return _t('Indiquez votre sexe.');
+    if (id === 'body' && (!(p.height > 0) || !(p.weight > 0))) return _t('Indiquez votre taille et votre poids.');
+    if (id === 'sport' && !p.formats.length) return _t('Choisissez au moins un format.');
+    if (id === 'positions' && !p.positions[0]) return _t('Choisissez votre poste principal.');
+    if (id === 'week' && !p.week.some(d => d.solo !== 'none')) return _t('Indiquez au moins un jour disponible pour une séance seul.');
     return null;
   }
 
   function renderIntro() {
     return `<section class="intro">
       <div class="intro-bg"></div>
-      <a class="credit" href="https://unsplash.com/photos/b8qifc7x9AY" target="_blank" rel="noopener">Photo : sporlab / Unsplash</a>
+      <a class="credit" href="https://unsplash.com/photos/b8qifc7x9AY" target="_blank" rel="noopener">${_t('Photo : sporlab / Unsplash')}</a>
       <div class="intro-content">
         <h1 class="logo">${APP_NAME}</h1>
-        <p class="tagline">Ton préparateur physique de poche.</p>
-        <ul class="intro-points"><li>Programme adapté à ton poste et à ta saison</li><li>Séances ajustées à tes blessures et à ta forme</li><li>Préparateur physique ? Partage tes programmes et suis ton équipe</li></ul>
-        <button class="btn big" data-action="pick-role">Commencer</button>
-        <label class="link small">J'ai une sauvegarde : importer<input type="file" accept="application/json" id="import" hidden></label>
+        <p class="tagline">${_t('Ton préparateur physique de poche.')}</p>
+        <ul class="intro-points"><li>${_t('Programme adapté à ton poste et à ta saison')}</li><li>${_t('Séances ajustées à tes blessures et à ta forme')}</li><li>${_t('Préparateur physique ? Partage tes programmes et suis ton équipe')}</li></ul>
+        <button class="btn big" data-action="pick-role">${_t('Commencer')}</button>
+        <label class="link small">${_t('J\'ai une sauvegarde : importer')}<input type="file" accept="application/json" id="import" hidden></label>
       </div></section>`;
   }
 
@@ -601,13 +603,13 @@
     const progress = Math.round(100 * ui.step / (STEPS.length - 1));
     return `<div class="wizard">
       <div class="progress"><div style="width:${progress}%"></div></div>
-      <p class="muted small">Étape ${ui.step + 1} / ${STEPS.length}</p>
+      <p class="muted small">${_t('Étape')} ${ui.step + 1} / ${STEPS.length}</p>
       ${s.title ? `<h1>${h(s.title)}</h1>` : ''}
       <div class="stepbody">${stepBody(s.id)}</div>
       <div class="nav">
-        ${ui.editing ? `<button class="btn secondary" data-action="edit-done">Enregistrer</button>` :
-          (ui.step > 0 ? `<button class="btn secondary" data-action="prev">Retour</button>` : '<span></span>')}
-        ${!ui.editing ? (ui.step < STEPS.length - 1 ? `<button class="btn" data-action="next">Suivant</button>` : `<button class="btn" data-action="finish">Créer mon programme</button>`) : ''}
+        ${ui.editing ? `<button class="btn secondary" data-action="edit-done">${_t('Enregistrer')}</button>` :
+          (ui.step > 0 ? `<button class="btn secondary" data-action="prev">${_t('Retour')}</button>` : '<span></span>')}
+        ${!ui.editing ? (ui.step < STEPS.length - 1 ? `<button class="btn" data-action="next">${_t('Suivant')}</button>` : `<button class="btn" data-action="finish">${_t('Créer mon programme')}</button>`) : ''}
       </div></div>`;
   }
 
@@ -617,26 +619,26 @@
     let next = '';
     if (ctx.next) {
       const d = D.diff(ctx.next.date, D.today());
-      next = `<div class="next">Prochain : <b>${h(matchLabel(ctx.next))}</b><br>${h(D.nice(ctx.next.date))} · ${d === 0 ? 'aujourd\'hui' : d === 1 ? 'demain' : 'dans ' + d + ' jours'}</div>`;
+      next = `<div class="next">${_t('Prochain :')} <b>${h(matchLabel(ctx.next))}</b><br>${h(D.nice(ctx.next.date))} · ${d === 0 ? _t('aujourd’hui') : d === 1 ? _t('demain') : _t('dans {n} jours', { n: d })}</div>`;
     }
     return `<div class="card phase" style="--ph:${ph.color}">
-      <div class="phase-top"><span class="badge" style="background:${ph.color}">${h(ph.label)}</span>${ctx.deload ? '<span class="badge gray">Semaine allégée</span>' : ''}${ctx.weeksOut ? `<span class="muted small">${ctx.weeksOut} sem. avant la compétition</span>` : ''}</div>
-      <p>${h(ph.goal)}${ctx.deload ? ' Cette semaine, le volume baisse d\'environ 40 % pour assimiler le travail.' : ''}</p>${next}</div>`;
+      <div class="phase-top"><span class="badge" style="background:${ph.color}">${h(ph.label)}</span>${ctx.deload ? '<span class="badge gray">' + _t('Semaine allégée') + '</span>' : ''}${ctx.weeksOut ? `<span class="muted small">${ctx.weeksOut} ${_t('sem. avant la compétition')}</span>` : ''}</div>
+      <p>${h(ph.goal)}${ctx.deload ? _t(' Cette semaine, le volume baisse d\'environ 40 % pour assimiler le travail.') : ''}</p>${next}</div>`;
   }
 
   function injuryAlerts() {
     const out = [];
-    if (P().sex === 'femme' && P().female.pregnant) out.push('<b>Grossesse ou post-partum</b> : ce programme n’est pas conçu pour cette période. Suivez les consignes de votre sage-femme, de votre médecin ou d’un kiné spécialisé (périnée) avant toute reprise.');
-    if (P().sex === 'femme' && P().female.irregular) out.push('<b>Cycles irréguliers ou absents</b> : cela peut signaler un manque d’énergie (RED-S), avec un risque de fracture de fatigue. Parlez-en à un médecin du sport.');
+    if (P().sex === 'femme' && P().female.pregnant) out.push('<b>' + _t('Grossesse ou post-partum') + '</b> : ' + _t('ce programme n’est pas conçu pour cette période. Suivez les consignes de votre sage-femme, de votre médecin ou d’un kiné spécialisé (périnée) avant toute reprise.') + '');
+    if (P().sex === 'femme' && P().female.irregular) out.push('<b>' + _t('Cycles irréguliers ou absents') + '</b> : ' + _t('cela peut signaler un manque d’énergie (RED-S), avec un risque de fracture de fatigue. Parlez-en à un médecin du sport.') + '');
     RC.activeInjuries(P()).forEach(i => {
-      if (i.stage === 'aigu') out.push(`<b>${h(RC.injLabel(i))}</b> : stade aigu ou non diagnostiqué. Le programme évite cette zone. Faites-la évaluer par un médecin ou un kiné, puis mettez à jour le stade.`);
-      if (/stinger/i.test(i.type || '')) out.push('Décharge électrique dans le bras : pas de contact ni de plaquage avant un avis médical. Consultez en urgence si la faiblesse ou les fourmillements persistent.');
+      if (i.stage === 'aigu') out.push(`<b>${h(RC.injLabel(i))}</b> : ${_t('stade aigu ou non diagnostiqué. Le programme évite cette zone. Faites-la évaluer par un médecin ou un kiné, puis mettez à jour le stade.')}`);
+      if (/stinger/i.test(i.type || '')) out.push(_t('Décharge électrique dans le bras : pas de contact ni de plaquage avant un avis médical. Consultez en urgence si la faiblesse ou les fourmillements persistent.'));
       if (i.temp) {
-        out.push(`<b>${h(RC.injLabel(i))} (${i.pain}/10)</b> : zone ménagée jusqu’au ${h(D.nice(i.until, { day: 'numeric', month: 'long' }))}. ${i.reports >= 3 ? 'La douleur revient depuis plusieurs séances : fais-la évaluer par un médecin ou un kiné.' : 'Si elle dure, fais-la évaluer.'} <button class="link" data-action="flag-to-inj" data-id="${i.id}">La déclarer comme blessure</button>`);
+        out.push(`<b>${h(RC.injLabel(i))} (${i.pain}/10)</b> : ${_t('zone ménagée jusqu’au')} ${h(D.nice(i.until, { day: 'numeric', month: 'long' }))}. ${i.reports >= 3 ? _t('La douleur revient depuis plusieurs séances : fais-la évaluer par un médecin ou un kiné.') : _t('Si elle dure, fais-la évaluer.')} <button class="link" data-action="flag-to-inj" data-id="${i.id}">${_t('La déclarer comme blessure')}</button>`);
         return;
       }
       const pains = state.logs.filter(l => l.pain && l.pain[i.id] != null).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2).map(l => Number(l.pain[i.id]));
-      if (pains.length === 2 && pains.every(v => v >= 6)) out.push(`<b>${h(RC.injLabel(i))}</b> : douleur ≥ 6/10 sur les deux dernières séances. Revenez au stade précédent et parlez-en à votre kiné.`);
+      if (pains.length === 2 && pains.every(v => v >= 6)) out.push(`<b>${h(RC.injLabel(i))}</b> : ${_t('douleur ≥ 6/10 sur les deux dernières séances. Revenez au stade précédent et parlez-en à votre kiné.')}`);
     });
     return out.length ? `<div class="card warn">${out.map(x => `<p>⚠️ ${x}</p>`).join('')}</div>` : '';
   }
@@ -658,7 +660,7 @@
       else if (day.team && !day.match && !findLog(d, 'TEAM')) out.push([d, 'TEAM']);
     }
     if (!out.length) return '';
-    return `<div class="card"><h2>Bilans à faire</h2>${out.map(([d, t]) => `<div class="item"><span>${sessLabel(t)}<br><span class="small muted">${h(D.nice(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</span></span><button class="btn small" data-action="open-debrief" data-date="${d}" data-type="${t}">Bilan</button></div>`).join('')}</div>`;
+    return `<div class="card"><h2>${_t('Bilans à faire')}</h2>${out.map(([d, t]) => `<div class="item"><span>${sessLabel(t)}<br><span class="small muted">${h(D.nice(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</span></span><button class="btn small" data-action="open-debrief" data-date="${d}" data-type="${t}">${_t('Bilan')}</button></div>`).join('')}</div>`;
   }
 
   function dayTypeFor(day) {
@@ -675,58 +677,58 @@
     const w = state.wellness[today];
     const r = RC.readiness(w);
     const n = RC.nutritionAdvice(P(), dayTypeFor(day));
-    const dtLabel = { match: 'jour de match', veille: 'veille de match', entrainement: 'jour d\'entraînement', repos: 'jour de repos' }[dayTypeFor(day)];
+    const dtLabel = { match: _t('jour de match'), veille: _t('veille de match'), entrainement: _t('jour d\'entraînement'), repos: _t('jour de repos') }[dayTypeFor(day)];
 
     let todayHtml = '';
-    const dbBtn = type => { const l = findLog(today, type); return `<button class="btn small ${l ? 'secondary' : ''}" data-action="open-debrief" data-date="${today}" data-type="${type}">${l ? 'Bilan ✓' : 'Bilan'}</button>`; };
-    if (day.match) todayHtml += `<div class="item match"><span>🏉 <b>${h(matchLabel(day.match))}</b><br><span class="small">Bon match ! Après : hydratation, protéines et glucides dans l'heure.</span></span>${dbBtn('MATCH')}</div>`;
-    if (day.team) todayHtml += `<div class="item team"><span>👥 <b>Entraînement avec l'équipe</b><br><span class="small muted">Fais le bilan après la séance.</span></span>${dbBtn('TEAM')}</div>`;
+    const dbBtn = type => { const l = findLog(today, type); return `<button class="btn small ${l ? 'secondary' : ''}" data-action="open-debrief" data-date="${today}" data-type="${type}">${l ? _t('Bilan ✓') : _t('Bilan')}</button>`; };
+    if (day.match) todayHtml += `<div class="item match"><span>🏉 <b>${h(matchLabel(day.match))}</b><br><span class="small">${_t('Bon match ! Après : hydratation, protéines et glucides dans l\'heure.')}</span></span>${dbBtn('MATCH')}</div>`;
+    if (day.team) todayHtml += `<div class="item team"><span>👥 <b>${_t('Entraînement avec l\'équipe')}</b><br><span class="small muted">${_t('Fais le bilan après la séance.')}</span></span>${dbBtn('TEAM')}</div>`;
     day.sessions.forEach(s => {
       const done = findLog(today, skey(s));
-      todayHtml += `<div class="item sess ${done ? 'done' : ''}"><span>${s.icon} <b>${h(s.label)}</b>${s.optional ? ' <span class="badge gray">facultatif</span>' : ''}<br><span class="small muted">${placeLabel(s.place)}${s.movedFrom ? ' · ' + h(t('reportée du {d}', { d: shortDate(s.movedFrom) })) : ''}</span></span>
-        <span class="row nowrap"><button class="btn small" data-action="open-session" data-date="${today}" data-type="${skey(s)}">${done ? 'Voir ✓' : 'Ouvrir'}</button>${done ? '' : menuBtn(today, skey(s), s.label)}</span></div>`;
+      todayHtml += `<div class="item sess ${done ? 'done' : ''}"><span>${s.icon} <b>${h(s.label)}</b>${s.optional ? ' <span class="badge gray">' + _t('facultatif') + '</span>' : ''}<br><span class="small muted">${placeLabel(s.place)}${s.movedFrom ? ' · ' + h(t('reportée du {d}', { d: shortDate(s.movedFrom) })) : ''}</span></span>
+        <span class="row nowrap"><button class="btn small" data-action="open-session" data-date="${today}" data-type="${skey(s)}">${done ? _t('Voir ✓') : _t('Ouvrir')}</button>${done ? '' : menuBtn(today, skey(s), s.label)}</span></div>`;
     });
     todayHtml += offItems(day, today);
-    if (!todayHtml) todayHtml = '<div class="item">😴 Repos. Marche, mobilité légère et bon sommeil.</div>';
+    if (!todayHtml) todayHtml = '<div class="item">😴 ' + _t('Repos. Marche, mobilité légère et bon sommeil.') + '</div>';
     todayHtml += `<button class="link more" data-action="add-free" data-date="${today}">+ ${t('Noter une séance non prévue')}</button>`;
     let swap = '';
     if (r && r.level === 'bas' && day.sessions.some(s => ['FORCE_BAS', 'FORCE_HAUT', 'TOTAL', 'VITESSE', 'COND'].includes(s.type))) {
-      swap = `<button class="btn secondary" data-action="open-session" data-date="${today}" data-type="RECUP">Faire une séance de récupération à la place</button>`;
+      swap = `<button class="btn secondary" data-action="open-session" data-date="${today}" data-type="RECUP">${_t('Faire une séance de récupération à la place')}</button>`;
     }
 
     const inj = declared(), next = upcomingAppts()[0], todo = kineTodo(today);
     const alerts = injuryAlerts();
-    const health = inj.length || next || todo.length || alerts ? `<section class="card"><h2>🩹 Santé</h2><ul class="list compact">
-        ${alerts ? '<li><span>⚠️ <b>Points d’attention</b> à lire</span></li>' : ''}
-        ${inj.length ? `<li><span>${inj.length} blessure${inj.length > 1 ? 's' : ''} suivie${inj.length > 1 ? 's' : ''} : ${h(inj.map(i => RC.injLabel(i)).join(', '))}</span></li>` : ''}
-        ${next ? `<li><span>📅 Prochain RDV : <b>${h(apptLabel(next))}</b></span></li>` : ''}
+    const health = inj.length || next || todo.length || alerts ? `<section class="card"><h2>🩹 ${_t('Santé')}</h2><ul class="list compact">
+        ${alerts ? '<li><span>⚠️ <b>' + _t('Points d’attention') + '</b> ' + _t('à lire') + '</span></li>' : ''}
+        ${inj.length ? `<li><span>${inj.length} ${_t('blessure')}${inj.length > 1 ? 's' : ''} ${_t('suivie')}${inj.length > 1 ? 's' : ''} : ${h(inj.map(i => RC.injLabel(i)).join(', '))}</span></li>` : ''}
+        ${next ? `<li><span>📅 ${_t('Prochain RDV :')} <b>${h(apptLabel(next))}</b></span></li>` : ''}
 </ul>
-        ${todo.length ? `<p class="lbl">📝 Exos du kiné aujourd’hui</p>${kineChecklist(today)}` : ''}
-        <button class="link more" data-action="tab" data-tab="health">Voir ma santé →</button></section>` : '';
+        ${todo.length ? `<p class="lbl">📝 ${_t('Exos du kiné aujourd’hui')}</p>${kineChecklist(today)}` : ''}
+        <button class="link more" data-action="tab" data-tab="health">${_t('Voir ma santé')} →</button></section>` : '';
 
-    return `<header class="banner">${bannerPhoto()}<div class="banner-txt"><p class="small">${h(D.nice(today))}</p><h1>Salut ${h(P().name)} 👋</h1></div></header>
+    return `<header class="banner">${bannerPhoto()}<div class="banner-txt"><p class="small">${h(D.nice(today))}</p><h1>${_t('Salut')} ${h(P().name)} 👋</h1></div></header>
       ${installCard()}
       ${flashCard()}
       ${teamTodayCards()}
       ${checkupCard()}
       ${missingDebriefs()}
       ${lateCard()}
-      <section class="card"><h2>🏋️ Au programme aujourd’hui</h2>${todayHtml}${swap}<button class="link more" data-action="tab" data-tab="week">Voir la semaine →</button></section>
+      <section class="card"><h2>🏋️ ${_t('Au programme aujourd’hui')}</h2>${todayHtml}${swap}<button class="link more" data-action="tab" data-tab="week">${_t('Voir la semaine')} →</button></section>
       ${health}
-      <section class="card"><h2>🍽️ Nutrition · ${dtLabel}</h2>${foodSummary(today) || facts([['🍗', 'Protéines visées', h(n.protG[0] + '-' + n.protG[1]) + ' g', 'sky']])}
-        <div class="row"><button class="btn secondary" data-action="open-food" data-date="${today}">Noter mes repas</button></div>
-        <button class="link more" data-action="tab" data-tab="nutrition">Conseils nutrition →</button></section>`;
+      <section class="card"><h2>🍽️ ${_t('Nutrition')} · ${dtLabel}</h2>${foodSummary(today) || facts([['🍗', _t('Protéines visées'), h(n.protG[0] + '-' + n.protG[1]) + ' g', 'sky']])}
+        <div class="row"><button class="btn secondary" data-action="open-food" data-date="${today}">${_t('Noter mes repas')}</button></div>
+        <button class="link more" data-action="tab" data-tab="nutrition">${_t('Conseils nutrition')} →</button></section>`;
   }
 
   /* ================= SANTÉ : CHECK-UP, BLESSURES, RDV, EXOS DU KINÉ ================= */
-  const WHO = [['medecin', 'Médecin'], ['kine', 'Kiné / physio'], ['osteo', 'Ostéo'], ['specialiste', 'Spécialiste'], ['autre', 'Autre']];
+  const WHO = [['medecin', _t('Médecin')], ['kine', _t('Kiné / physio')], ['osteo', _t('Ostéo')], ['specialiste', _t('Spécialiste')], ['autre', _t('Autre')]];
   const whoLabel = w => (WHO.find(x => x[0] === w) || [w, w || ''])[1];
   const appts = () => (P().appts = P().appts || []);
   const upcomingAppts = () => appts().filter(a => a.date >= D.today()).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
   const injById = id => P().injuries.find(i => i.id === id);
   const declared = () => P().injuries.filter(i => i.active !== false);
   const shortDate = d => D.nice(d, { weekday: 'short', day: 'numeric', month: 'short' });
-  const apptLabel = a => `${whoLabel(a.who)} · ${shortDate(a.date)}${a.time ? ' à ' + a.time.replace(':', ' h ') : ''}`;
+  const apptLabel = a => `${whoLabel(a.who)} · ${shortDate(a.date)}${a.time ? _t(' à ') + a.time.replace(':', ' h ') : ''}`;
   function injHistory(inj, text) { inj.history = inj.history || []; inj.history.push({ date: D.today(), text }); }
   const doneOn = date => ((state.rehabDone || {})[date] || []);
 
@@ -739,7 +741,7 @@
       if (inj.exos.some(x => norm(x.name) === norm(f.name))) return;
       inj.exos.push({ id: uid(), name: f.name, dose: f.dose, freq: inj.exoMode === 'apart' && f.freq === 'seance' ? 'jour' : f.freq, note: '', fromNotes: true }); n++;
     });
-    if (n) injHistory(inj, n + ' exercice' + (n > 1 ? 's' : '') + ' repéré' + (n > 1 ? 's' : '') + ' dans les notes');
+    if (n) injHistory(inj, n + ' exercice' + (n > 1 ? 's' : '') + _t(' repéré') + (n > 1 ? 's' : '') + _t(' dans les notes'));
     return n;
   }
 
@@ -755,11 +757,11 @@
       const end = new Date(`${a.date}T${a.time}:00`); end.setHours(end.getHours() + 1);
       when = `DTSTART:${d}T${a.time.replace(':', '')}00\r\nDTEND:${end.getFullYear()}${p2(end.getMonth() + 1)}${p2(end.getDate())}T${p2(end.getHours())}${p2(end.getMinutes())}00`;
     } else when = `DTSTART;VALUE=DATE:${d}\r\nDTEND;VALUE=DATE:${D.add(a.date, 1).replace(/-/g, '')}`;
-    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Agon//FR', 'BEGIN:VEVENT', `UID:${a.id}@agon`, `DTSTAMP:${stamp}`, when,
-      `SUMMARY:${esc('RDV ' + whoLabel(a.who) + (inj ? ' – ' + RC.injLabel(inj) : ''))}`, a.note ? `DESCRIPTION:${esc(a.note)}` : '',
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Agon//FR', 'BEGIN:VEVENT', `UID:${a.id}${_t('@agon')}`, `DTSTAMP:${stamp}`, when,
+      `SUMMARY:${esc(_t('RDV ') + whoLabel(a.who) + (inj ? ' – ' + RC.injLabel(inj) : ''))}`, a.note ? `DESCRIPTION:${esc(a.note)}` : '',
       'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Rendez-vous', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = `rdv-${a.who}-${a.date}.ics`;
+    const link = document.createElement('a'); link.href = url; link.download = `${_t('rdv')}-${a.who}-${a.date}${_t('.ics')}`;
     document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
     a.inCal = true; save();
   }
@@ -781,7 +783,7 @@
     const list = kineTodo(date);
     if (!list.length) return '';
     return `<ul class="checklist">${list.map(({ inj, x, key, done, week }) => `<li><label class="inline"><input type="checkbox" data-rdone="${key}" ${chk(done)}>
-      <span><b>${h(x.name)}</b>${x.dose ? ' · ' + h(x.dose) : ''}<br><span class="small muted">${h(RC.injLabel(inj))}${!['jour', 'seance'].includes(x.freq) ? ` · ${week}/${h(x.freq)} cette semaine` : ''}</span></span></label></li>`).join('')}</ul>`;
+      <span><b>${h(x.name)}</b>${x.dose ? ' · ' + h(x.dose) : ''}<br><span class="small muted">${h(RC.injLabel(inj))}${!['jour', 'seance'].includes(x.freq) ? ` · ${week}/${h(x.freq)} ${_t('cette semaine')}` : ''}</span></span></label></li>`).join('')}</ul>`;
   }
 
   // Séance perso, entraînement d'équipe ou match prévu aujourd'hui (hors séances facultatives).
@@ -793,19 +795,19 @@
   // Carte d'entrée du check-up (Accueil et Santé).
   function checkupCard() {
     const w = state.wellness[D.today()];
-    if (!w && hasSessionToday()) return `<section class="card cta warn" aria-labelledby="cu-title"><h2 id="cu-title">⚠️ Séance aujourd’hui : check-up pas encore fait</h2>
-      <p class="small">Sans check-up, ta séance n’est pas adaptée à ta forme ni à tes douleurs du jour. Une minute suffit.</p>
-      <button class="btn big" data-action="open-checkup">Check-up rapide</button></section>`;
-    if (!w) return `<section class="card cta" aria-labelledby="cu-title"><h2 id="cu-title">Comment ça va aujourd’hui ?</h2>
-      <p class="small">Sommeil, forme, blessures, rendez-vous : une minute pour que ta séance s’adapte à toi.</p>
-      <button class="btn big" data-action="open-checkup">Check-up rapide</button></section>`;
+    if (!w && hasSessionToday()) return `<section class="card cta warn" aria-labelledby="cu-title"><h2 id="cu-title">⚠️ ${_t('Séance aujourd’hui : check-up pas encore fait')}</h2>
+      <p class="small">${_t('Sans check-up, ta séance n’est pas adaptée à ta forme ni à tes douleurs du jour. Une minute suffit.')}</p>
+      <button class="btn big" data-action="open-checkup">${_t('Check-up rapide')}</button></section>`;
+    if (!w) return `<section class="card cta" aria-labelledby="cu-title"><h2 id="cu-title">${_t('Comment ça va aujourd’hui ?')}</h2>
+      <p class="small">${_t('Sommeil, forme, blessures, rendez-vous : une minute pour que ta séance s’adapte à toi.')}</p>
+      <button class="btn big" data-action="open-checkup">${_t('Check-up rapide')}</button></section>`;
     const r = RC.readiness(w);
-    return `<section class="card ready ${r.level}"><div class="score" aria-label="Forme ${r.score} sur 100">${r.score}</div><div><b>Forme du jour</b><p>${h(r.msg)}</p>
-      <button class="link" data-action="open-checkup">Refaire le check-up</button></div></section>`;
+    return `<section class="card ready ${r.level}"><div class="score" aria-label="Forme ${r.score} sur 100">${r.score}</div><div><b>${_t('Forme du jour')}</b><p>${h(r.msg)}</p>
+      <button class="link" data-action="open-checkup">${_t('Refaire le check-up')}</button></div></section>`;
   }
 
   const scaleHtml = (k, labels, vals) => `<div class="scale" role="group" aria-label="${h(labels[2] || k)}"><span>${labels[0]}</span><div>${(vals || [1, 2, 3, 4, 5]).map(v => `<button class="dot ${Number(ui.ci[k] || 0) === v ? 'on' : ''}" aria-pressed="${Number(ui.ci[k] || 0) === v}" data-action="ci" data-k="${k}" data-v="${v}">${v}</button>`).join('')}</div><span>${labels[1]}</span></div>`;
-  const painRange = (attr, id, v) => `<div class="range"><input type="range" min="0" max="10" step="1" ${attr}="${id}" value="${h(v)}" aria-label="Douleur sur 10"><output>${h(v)}/10</output></div>`;
+  const painRange = (attr, id, v) => `<div class="range"><input type="range" min="0" max="10" step="1" ${attr}="${id}" value="${h(v)}" aria-label="${h(_t('Douleur sur 10'))}"><output>${h(v)}/10</output></div>`;
 
   function openCheckup() {
     const w = state.wellness[D.today()];
@@ -818,29 +820,29 @@
   }
 
   function addInjuryForm(open) {
-    return `<details class="card sub-card" ${open ? 'open' : ''}><summary>＋ Signaler une nouvelle douleur ou blessure</summary>
-      <label>Zone<select id="i-zone">${RC.ZONES.map(z => opt(z.id, z.label, ui.injZone || 'epaule')).join('')}</select></label>
-      <label>Côté<select id="i-side">${opt('g', 'Gauche')}${opt('d', 'Droit')}${opt('gd', 'Les deux')}${opt('na', 'Sans objet')}</select></label>
-      <label>Type<select id="i-type">${(RC.INJURY_TYPES[ui.injZone || 'epaule'] || []).map(t => opt(t, t)).join('')}</select></label>
-      <label>Stade<select id="i-stage">${RC.STAGES.map(s => opt(s.id, s.label, 'aigu')).join('')}</select></label>
+    return `<details class="card sub-card" ${open ? 'open' : ''}><summary>${_t('＋ Signaler une nouvelle douleur ou blessure')}</summary>
+      <label>${_t('Zone')}<select id="i-zone">${RC.ZONES.map(z => opt(z.id, z.label, ui.injZone || 'epaule')).join('')}</select></label>
+      <label>${_t('Côté')}<select id="i-side">${opt('g', _t('Gauche'))}${opt('d', _t('Droit'))}${opt('gd', _t('Les deux'))}${opt('na', _t('Sans objet'))}</select></label>
+      <label>${_t('Type')}<select id="i-type">${(RC.INJURY_TYPES[ui.injZone || 'epaule'] || []).map(x => opt(x, _t(x))).join('')}</select></label>
+      <label>${_t('Stade')}<select id="i-stage">${RC.STAGES.map(s => opt(s.id, s.label, 'aigu')).join('')}</select></label>
       <p class="hint" id="i-stage-desc">${h(RC.STAGE.aigu.desc)}</p>
-      <label>Douleur actuelle (0-10)<input id="i-pain" type="number" inputmode="numeric" min="0" max="10" value="3"></label>
-      <button class="btn secondary" data-action="add-inj">Ajouter</button></details>`;
+      <label>${_t('Douleur actuelle (0-10)')}<input id="i-pain" type="number" inputmode="numeric" min="0" max="10" value="3"></label>
+      <button class="btn secondary" data-action="add-inj">${_t('Ajouter')}</button></details>`;
   }
 
   function apptForm(injId) {
     const inj = declared();
-    return `<details class="sub-card"><summary>＋ Ajouter un rendez-vous</summary>
-      <div class="row two"><label>Date<input type="date" id="ap-date" min="${D.today()}" value="${D.add(D.today(), 7)}"></label><label>Heure <span class="muted small">(facultatif)</span><input type="time" id="ap-time"></label></div>
-      <label>Avec<select id="ap-who">${WHO.map(([v, l]) => opt(v, l, 'kine')).join('')}</select></label>
-      ${injId ? `<input type="hidden" id="ap-inj" value="${h(injId)}">` : inj.length ? `<label>Pour<select id="ap-inj">${opt('', 'Pas de blessure en particulier')}${inj.map(i => opt(i.id, RC.injLabel(i), inj.length === 1 ? i.id : '')).join('')}</select></label>` : ''}
-      <label>Note <span class="muted small">(facultatif)</span><input id="ap-note" placeholder="Ex. : bilan de reprise, apporter l’IRM"></label>
-      <button class="btn secondary" data-action="add-appt">Ajouter le rendez-vous</button></details>`;
+    return `<details class="sub-card"><summary>${_t('＋ Ajouter un rendez-vous')}</summary>
+      <div class="row two"><label>${_t('Date')}<input type="date" id="ap-date" min="${D.today()}" value="${D.add(D.today(), 7)}"></label><label>${_t('Heure')} <span class="muted small">(${_t('facultatif')})</span><input type="time" id="ap-time"></label></div>
+      <label>${_t('Avec')}<select id="ap-who">${WHO.map(([v, l]) => opt(v, l, 'kine')).join('')}</select></label>
+      ${injId ? `<input type="hidden" id="ap-inj" value="${h(injId)}">` : inj.length ? `<label>${_t('Pour')}<select id="ap-inj">${opt('', _t('Pas de blessure en particulier'))}${inj.map(i => opt(i.id, RC.injLabel(i), inj.length === 1 ? i.id : '')).join('')}</select></label>` : ''}
+      <label>${_t('Note')} <span class="muted small">(${_t('facultatif')})</span><input id="ap-note" placeholder="${h(_t('Ex. : bilan de reprise, apporter l’IRM'))}"></label>
+      <button class="btn secondary" data-action="add-appt">${_t('Ajouter le rendez-vous')}</button></details>`;
   }
 
   function apptList(list) {
     return `<ul class="list">${list.map(a => { const i = a.injId && injById(a.injId); return `<li><span><b>📅 ${h(apptLabel(a))}</b>${i ? `<br><span class="small muted">${h(RC.injLabel(i))}</span>` : ''}${a.note ? `<br><span class="small">${h(a.note)}</span>` : ''}</span>
-      <span class="row nowrap"><button class="btn small secondary" data-action="appt-ics" data-id="${a.id}">${a.inCal ? '📲 Agenda ✓' : '📲 Agenda'}</button><button class="icon" data-action="del-appt" data-id="${a.id}" aria-label="Supprimer ce rendez-vous">✕</button></span></li>`; }).join('') || '<li class="muted">Aucun rendez-vous prévu.</li>'}</ul>`;
+      <span class="row nowrap"><button class="btn small secondary" data-action="appt-ics" data-id="${a.id}">${a.inCal ? _t('📲 Agenda ✓') : _t('📲 Agenda')}</button><button class="icon" data-action="del-appt" data-id="${a.id}" aria-label="${h(_t('Supprimer ce rendez-vous'))}">✕</button></span></li>`; }).join('') || '<li class="muted">' + _t('Aucun rendez-vous prévu.') + '</li>'}</ul>`;
   }
 
   function renderCheckup() {
@@ -848,39 +850,39 @@
     const injBlock = i => {
       const cu = ui.cu[i.id] || {};
       return `<div class="inj-cu"><div class="row between"><b>${h(RC.injLabel(i))}</b><span class="badge stage-${h(i.stage)}">${h(RC.STAGE[i.stage].label.split(' /')[0])}</span></div>
-        <p class="lbl">Douleur aujourd’hui</p>${painRange('data-ci-pain', i.id, ci.pain[i.id] != null ? ci.pain[i.id] : i.pain)}
-        <details ${Object.keys(cu).length ? 'open' : ''}><summary>Du nouveau ? Diagnostic, consignes, évolution</summary>
-          <label>Où en est la blessure ?<select data-cu="${i.id}" data-k="stage">${RC.STAGES.map(s => opt(s.id, s.label, cu.stage || i.stage)).join('')}</select></label>
-          <label>Diagnostic <span class="muted small">(si tu en as eu un)</span><input data-cu="${i.id}" data-k="diag" value="${h(cu.diag != null ? cu.diag : (i.diag && i.diag.text) || '')}" placeholder="Ex. : entorse du ligament latéral, grade 2"></label>
-          <label>Posé par<select data-cu="${i.id}" data-k="by">${WHO.map(([v, l]) => opt(v, l, cu.by || (i.diag && i.diag.by) || 'medecin')).join('')}</select></label>
-          <label>Ce que le médecin ou le kiné t’a dit <span class="muted small">(prends des notes, comme ça vient)</span><textarea rows="4" data-cu="${i.id}" data-k="advice" placeholder="Ex. :&#10;Pas de course pendant 10 jours&#10;Pont fessier 3x12 tous les jours&#10;Équilibre sur une jambe 3x30s, 4 fois par semaine">${h(cu.advice != null ? cu.advice : i.advice || '')}</textarea></label>
-          <p class="hint">L’app repère les exercices (une ligne avec un dosage comme « 3x12 » ou une fréquence) et les ajoute à la fiche.</p>
-          <label class="inline"><input type="checkbox" data-cu="${i.id}" data-k="healed" ${chk(cu.healed)}><span>Elle est guérie</span></label>
-          <button class="link" data-action="open-inj" data-id="${i.id}">Ajouter des exos du kiné ou voir la fiche complète →</button></details></div>`;
+        <p class="lbl">${_t('Douleur aujourd’hui')}</p>${painRange('data-ci-pain', i.id, ci.pain[i.id] != null ? ci.pain[i.id] : i.pain)}
+        <details ${Object.keys(cu).length ? 'open' : ''}><summary>${_t('Du nouveau ? Diagnostic, consignes, évolution')}</summary>
+          <label>${_t('Où en est la blessure ?')}<select data-cu="${i.id}" data-k="stage">${RC.STAGES.map(s => opt(s.id, s.label, cu.stage || i.stage)).join('')}</select></label>
+          <label>${_t('Diagnostic')} <span class="muted small">(${_t('si tu en as eu un')})</span><input data-cu="${i.id}" data-k="diag" value="${h(cu.diag != null ? cu.diag : (i.diag && i.diag.text) || '')}" placeholder="${h(_t('Ex. : entorse du ligament latéral, grade 2'))}"></label>
+          <label>${_t('Posé par')}<select data-cu="${i.id}" data-k="by">${WHO.map(([v, l]) => opt(v, l, cu.by || (i.diag && i.diag.by) || 'medecin')).join('')}</select></label>
+          <label>${_t('Ce que le médecin ou le kiné t’a dit')} <span class="muted small">(${_t('prends des notes, comme ça vient')})</span><textarea rows="4" data-cu="${i.id}" data-k="advice" placeholder="${h(_t('Ex. :&#10;Pas de course pendant 10 jours&#10;Pont fessier 3x12 tous les jours&#10;Équilibre sur une jambe 3x30s, 4 fois par semaine'))}">${h(cu.advice != null ? cu.advice : i.advice || '')}</textarea></label>
+          <p class="hint">${_t('L’app repère les exercices (une ligne avec un dosage comme « 3x12 » ou une fréquence) et les ajoute à la fiche.')}</p>
+          <label class="inline"><input type="checkbox" data-cu="${i.id}" data-k="healed" ${chk(cu.healed)}><span>${_t('Elle est guérie')}</span></label>
+          <button class="link" data-action="open-inj" data-id="${i.id}">${_t('Ajouter des exos du kiné ou voir la fiche complète')} →</button></details></div>`;
     };
     const sessDay = hasSessionToday();
-    return `<header class="top">${ui.cuAuto ? '' : '<button class="link" data-action="close-checkup">← Annuler</button>'}<h1>Check-up rapide</h1><p class="muted small">${h(D.nice(D.today()))} · environ 1 minute</p></header>
-      ${ui.cuAuto ? `<div class="card ${sessDay ? 'warn' : 'info'} small">${sessDay ? '🏋️ <b>Séance prévue aujourd’hui.</b> Ton check-up permet d’adapter les charges à ta forme et à tes douleurs.' : 'Bonjour ! Comment vas-tu aujourd’hui ? Ce check-up est facultatif.'}
-        <button class="btn secondary small skip" data-action="close-checkup">Passer pour aujourd’hui</button></div>` : ''}
-      <section class="card"><h2>😴 Sommeil</h2>
-        <label>Heures de sommeil<input type="number" inputmode="decimal" step="0.5" min="0" max="14" data-ci-f="sleepH" value="${h(ci.sleepH)}"></label>
-        <p class="lbl">Qualité</p>${scaleHtml('sleepQ', ['mauvaise', 'excellente', 'Qualité du sommeil'])}</section>
-      <section class="card"><h2>⚡ Forme</h2>
-        <p class="lbl">Énergie</p>${scaleHtml('energy', ['épuisé', 'au top', 'Énergie'])}
-        <p class="lbl">Courbatures</p>${scaleHtml('soreness', ['très fortes', 'aucune', 'Courbatures'])}
-        <p class="lbl">Stress</p>${scaleHtml('stress', ['très stressé', 'détendu', 'Stress'])}
-        <p class="lbl">Moral</p>${scaleHtml('mood', ['bas', 'excellent', 'Moral'])}
-        ${P().sex === 'femme' && P().female.track ? `<p class="lbl">Symptômes liés au cycle</p>${scaleHtml('cycleSym', ['aucun', 'forts', 'Symptômes du cycle'], [0, 1, 2, 3])}` : ''}</section>
-      <section class="card"><h2>🩹 Blessures et douleurs</h2>
-        ${inj.length || flags.length ? '' : '<p class="small muted">Aucune blessure en cours. Tant mieux !</p>'}
+    return `<header class="top">${ui.cuAuto ? '' : '<button class="link" data-action="close-checkup">← ' + _t('Annuler') + '</button>'}<h1>${_t('Check-up rapide')}</h1><p class="muted small">${h(D.nice(D.today()))} · ${_t('environ 1 minute')}</p></header>
+      ${ui.cuAuto ? `<div class="card ${sessDay ? 'warn' : 'info'} small">${sessDay ? '🏋️ <b>' + _t('Séance prévue aujourd’hui.') + '</b> ' + _t('Ton check-up permet d’adapter les charges à ta forme et à tes douleurs.') + '' : _t('Bonjour ! Comment vas-tu aujourd’hui ? Ce check-up est facultatif.')}
+        <button class="btn secondary small skip" data-action="close-checkup">${_t('Passer pour aujourd’hui')}</button></div>` : ''}
+      <section class="card"><h2>😴 ${_t('Sommeil')}</h2>
+        <label>${_t('Heures de sommeil')}<input type="number" inputmode="decimal" step="0.5" min="0" max="14" data-ci-f="sleepH" value="${h(ci.sleepH)}"></label>
+        <p class="lbl">${_t('Qualité')}</p>${scaleHtml('sleepQ', [_t('mauvaise'), _t('excellente'), _t('Qualité du sommeil')])}</section>
+      <section class="card"><h2>⚡ ${_t('Forme')}</h2>
+        <p class="lbl">${_t('Énergie')}</p>${scaleHtml('energy', [_t('épuisé'), _t('au top'), _t('Énergie')])}
+        <p class="lbl">${_t('Courbatures')}</p>${scaleHtml('soreness', [_t('très fortes'), _t('aucune'), _t('Courbatures')])}
+        <p class="lbl">${_t('Stress')}</p>${scaleHtml('stress', [_t('très stressé'), _t('détendu'), _t('Stress')])}
+        <p class="lbl">${_t('Moral')}</p>${scaleHtml('mood', [_t('bas'), _t('excellent'), _t('Moral')])}
+        ${P().sex === 'femme' && P().female.track ? `<p class="lbl">${_t('Symptômes liés au cycle')}</p>${scaleHtml('cycleSym', [_t('aucun'), _t('forts'), _t('Symptômes du cycle')], [0, 1, 2, 3])}` : ''}</section>
+      <section class="card"><h2>🩹 ${_t('Blessures et douleurs')}</h2>
+        ${inj.length || flags.length ? '' : '<p class="small muted">' + _t('Aucune blessure en cours. Tant mieux !') + '</p>'}
         ${inj.map(injBlock).join('')}
-        ${flags.map(f => `<div class="inj-cu"><b>${h(RC.injLabel(f))}</b> <span class="small muted">zone ménagée (signalée dans un bilan)</span>
-          <p class="lbl">Douleur aujourd’hui</p>${painRange('data-ci-pain', f.id, ci.pain[f.id] != null ? ci.pain[f.id] : f.pain)}
-          <button class="link" data-action="flag-to-inj" data-id="${f.id}">La déclarer comme blessure</button></div>`).join('')}
+        ${flags.map(f => `<div class="inj-cu"><b>${h(RC.injLabel(f))}</b> <span class="small muted">${_t('zone ménagée (signalée dans un bilan)')}</span>
+          <p class="lbl">${_t('Douleur aujourd’hui')}</p>${painRange('data-ci-pain', f.id, ci.pain[f.id] != null ? ci.pain[f.id] : f.pain)}
+          <button class="link" data-action="flag-to-inj" data-id="${f.id}">${_t('La déclarer comme blessure')}</button></div>`).join('')}
         ${addInjuryForm(false)}</section>
-      <section class="card"><h2>📅 Rendez-vous</h2>${apptList(upcomingAppts())}${apptForm()}</section>
-      <section class="card"><h2>📝 Exos du kiné</h2>${kineChecklist(D.today()) || `<p class="small muted">${inj.length ? 'Ton kiné t’a donné des exercices ? Ajoute-les dans la fiche de la blessure (« Du nouveau ? » ci-dessus) : ils s’intégreront à tes séances.' : 'Rien à faire aujourd’hui.'}</p>`}</section>
-      <div class="sticky-save"><button class="btn big" data-action="save-checkup">Enregistrer mon check-up</button></div>`;
+      <section class="card"><h2>📅 ${_t('Rendez-vous')}</h2>${apptList(upcomingAppts())}${apptForm()}</section>
+      <section class="card"><h2>📝 ${_t('Exos du kiné')}</h2>${kineChecklist(D.today()) || `<p class="small muted">${inj.length ? _t('Ton kiné t’a donné des exercices ? Ajoute-les dans la fiche de la blessure (« Du nouveau ? » ci-dessus) : ils s’intégreront à tes séances.') : _t('Rien à faire aujourd’hui.')}</p>`}</section>
+      <div class="sticky-save"><button class="btn big" data-action="save-checkup">${_t('Enregistrer mon check-up')}</button></div>`;
   }
 
   function saveCheckup() {
@@ -890,24 +892,24 @@
     Object.keys(ci.pain || {}).forEach(id => { const i = injById(id); if (i) i.pain = ci.pain[id]; });
     Object.keys(ui.cu || {}).forEach(id => {
       const i = injById(id), cu = ui.cu[id]; if (!i) return;
-      if (cu.stage && cu.stage !== i.stage) { i.stage = cu.stage; injHistory(i, 'Stade : ' + RC.STAGE[i.stage].label); news.push(h(`${RC.injLabel(i)} : stade « ${RC.STAGE[i.stage].label} ». Les exercices autorisés sont mis à jour.`)); }
+      if (cu.stage && cu.stage !== i.stage) { i.stage = cu.stage; injHistory(i, _t('Stade : ') + RC.STAGE[i.stage].label); news.push(h(`${RC.injLabel(i)} : ${_t('stade «')} ${RC.STAGE[i.stage].label} ${_t('». Les exercices autorisés sont mis à jour.')}`)); }
       const diag = cu.diag != null ? cu.diag.trim() : null;
       if ((diag && diag !== ((i.diag || {}).text || '')) || (cu.by && i.diag && cu.by !== i.diag.by)) {
         i.diag = { text: diag != null ? diag : (i.diag || {}).text, by: cu.by || (i.diag || {}).by || 'medecin', date: today };
-        injHistory(i, `Diagnostic (${whoLabel(i.diag.by)}) : ${i.diag.text}`);
-        if (i.stage === 'aigu' && !cu.stage) news.push(h(`${RC.injLabel(i)} : diagnostic enregistré. Pense à indiquer le stade (rééducation…) pour débloquer plus d’exercices.`));
+        injHistory(i, `${_t('Diagnostic')} (${whoLabel(i.diag.by)}) : ${i.diag.text}`);
+        if (i.stage === 'aigu' && !cu.stage) news.push(h(`${RC.injLabel(i)} : ${_t('diagnostic enregistré. Pense à indiquer le stade (rééducation…) pour débloquer plus d’exercices.')}`));
       }
       if (cu.advice != null && cu.advice.trim() !== (i.advice || '')) {
-        i.advice = cu.advice.trim(); injHistory(i, 'Notes du soignant mises à jour');
+        i.advice = cu.advice.trim(); injHistory(i, _t('Notes du soignant mises à jour'));
         const added = addFoundExos(i, RC.parseKineNotes(i.advice));
-        news.push(h(`${RC.injLabel(i)} : notes enregistrées${added ? ` et ${added} exercice${added > 1 ? 's' : ''} du kiné ajouté${added > 1 ? 's' : ''}` : ''}.`) + (added && !i.exoMode ? ` <button class="link" data-action="open-inj" data-id="${i.id}">Choisir comment les faire →</button>` : ''));
+        news.push(h(`${RC.injLabel(i)} : ${_t('notes enregistrées')}${added ? ` et ${added} ${_t('exercice')}${added > 1 ? 's' : ''} ${_t('du kiné ajouté')}${added > 1 ? 's' : ''}` : ''}.`) + (added && !i.exoMode ? ` <button class="link" data-action="open-inj" data-id="${i.id}">${_t('Choisir comment les faire')} →</button>` : ''));
       }
-      if (cu.healed) { i.active = false; injHistory(i, 'Guérie'); news.push(h(`${RC.injLabel(i)} : guérie 💪. Le programme redevient complet.`)); }
+      if (cu.healed) { i.active = false; injHistory(i, _t('Guérie')); news.push(h(`${RC.injLabel(i)} : ${_t('guérie 💪. Le programme redevient complet.')}`)); }
     });
     ui.cu = {}; ui.editCi = false; ui.cuAuto = false;
     save();
     const r = RC.readiness(ci);
-    ui.flash = [`<b>Check-up enregistré ✓</b> Forme ${r.score}/100 : ${h(r.msg)}`].concat(news);
+    ui.flash = [`<b>${_t('Check-up enregistré ✓')}</b> ${_t('Forme')} ${r.score}/100 : ${h(r.msg)}`].concat(news);
     ui.tab = ui.back && ui.back !== 'checkup' ? ui.back : 'today'; ui.back = null;
     render(); window.scrollTo(0, 0);
   }
@@ -915,9 +917,9 @@
   function injuryRow(i) {
     const next = upcomingAppts().find(a => a.injId === i.id);
     const nx = (i.exos || []).filter(x => x.name).length;
-    const meta = [RC.STAGE[i.stage].label, 'douleur ' + i.pain + '/10'].concat(i.diag && i.diag.text ? ['diagnostic : ' + i.diag.text] : ['pas encore de diagnostic']);
+    const meta = [RC.STAGE[i.stage].label, _t('douleur {n}/10', { n: i.pain })].concat(i.diag && i.diag.text ? [_t('diagnostic : ') + i.diag.text] : [_t('pas encore de diagnostic')]);
     return `<li><button class="rowbtn" data-action="open-inj" data-id="${i.id}"><span><b>${h(RC.injLabel(i))}</b><br><span class="small muted">${h(meta.join(' · '))}</span>
-      ${next || nx ? `<br><span class="small">${next ? '📅 ' + h(apptLabel(next)) : ''}${next && nx ? ' · ' : ''}${nx ? '📝 ' + nx + ' exo' + (nx > 1 ? 's' : '') + ' du kiné' : ''}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
+      ${next || nx ? `<br><span class="small">${next ? '📅 ' + h(apptLabel(next)) : ''}${next && nx ? ' · ' : ''}${nx ? '📝 ' + nx + ' exo' + (nx > 1 ? 's' : '') + _t(' du kiné') : ''}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
   }
 
   function formeBars() {
@@ -936,32 +938,32 @@
     const r = RC.readiness(state.wellness[D.today()]), next = upcomingAppts()[0], kx = kineTodo(D.today());
     const kxLeft = kx.filter(x => !x.done).length;
     const summary = facts([
-      ['💚', 'Forme du jour', r ? h(r.score) + ' / 100' : '—', r ? { bon: 'green', moyen: 'gold', bas: 'red' }[r.level] : '', r ? '' : 'Fais ton check-up'],
-      ['🩹', 'Blessures en cours', h(inj.length), inj.length ? 'red' : 'green'],
-      ['📅', 'Prochain rendez-vous', next ? h(shortDate(next.date)) : 'aucun', next ? 'sky' : '', next ? whoLabel(next.who) + (next.time ? ' à ' + next.time.replace(':', ' h ') : '') : ''],
-      ...(kx.length ? [['📝', 'Exos du kiné restants', h(kxLeft) + ' / ' + kx.length, kxLeft ? 'gold' : 'green']] : []),
+      ['💚', _t('Forme du jour'), r ? h(r.score) + ' / 100' : '—', r ? { bon: 'green', moyen: 'gold', bas: 'red' }[r.level] : '', r ? '' : _t('Fais ton check-up')],
+      ['🩹', _t('Blessures en cours'), h(inj.length), inj.length ? 'red' : 'green'],
+      ['📅', _t('Prochain rendez-vous'), next ? h(shortDate(next.date)) : 'aucun', next ? 'sky' : '', next ? whoLabel(next.who) + (next.time ? _t(' à ') + next.time.replace(':', ' h ') : '') : ''],
+      ...(kx.length ? [['📝', _t('Exos du kiné restants'), h(kxLeft) + ' / ' + kx.length, kxLeft ? 'gold' : 'green']] : []),
     ]);
-    return `<header class="top"><h1>Santé</h1><p class="muted small">Forme, blessures, rendez-vous et exos du kiné</p></header>
+    return `<header class="top"><h1>${_t('Santé')}</h1><p class="muted small">${_t('Forme, blessures, rendez-vous et exos du kiné')}</p></header>
       ${flashCard()}
       ${checkupCard()}
       ${injuryAlerts()}
-      <section class="card"><h2>🩺 En bref</h2>${summary}</section>
-      <section class="card"><h2>🩹 Mes blessures</h2>
-        <ul class="list">${inj.map(injuryRow).join('')}${flags.map(f => `<li><span><b>${h(RC.injLabel(f))}</b><br><span class="small muted">Zone ménagée jusqu’au ${h(D.nice(f.until, { day: 'numeric', month: 'long' }))} (douleur signalée dans un bilan)</span></span><button class="btn small secondary" data-action="flag-to-inj" data-id="${f.id}">Déclarer</button></li>`).join('')}
-        ${inj.length || flags.length ? '' : '<li class="muted">Aucune blessure en cours.</li>'}</ul>
+      <section class="card"><h2>🩺 ${_t('En bref')}</h2>${summary}</section>
+      <section class="card"><h2>🩹 ${_t('Mes blessures')}</h2>
+        <ul class="list">${inj.map(injuryRow).join('')}${flags.map(f => `<li><span><b>${h(RC.injLabel(f))}</b><br><span class="small muted">${_t('Zone ménagée jusqu’au')} ${h(D.nice(f.until, { day: 'numeric', month: 'long' }))} (${_t('douleur signalée dans un bilan')})</span></span><button class="btn small secondary" data-action="flag-to-inj" data-id="${f.id}">${_t('Déclarer')}</button></li>`).join('')}
+        ${inj.length || flags.length ? '' : '<li class="muted">' + _t('Aucune blessure en cours.') + '</li>'}</ul>
         ${addInjuryForm(false)}
-        ${healed.length ? `<details><summary class="small">Blessures guéries (${healed.length})</summary><ul class="list">${healed.map(i => `<li><button class="rowbtn" data-action="open-inj" data-id="${i.id}"><span>${h(RC.injLabel(i))}${i.since ? `<br><span class="small muted">depuis le ${h(D.nice(i.since, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul></details>` : ''}</section>
-      <section class="card"><h2>📅 Prochains rendez-vous</h2>${apptList(upcomingAppts())}${apptForm()}</section>
-      ${todo ? `<section class="card"><h2>📝 Exos du kiné aujourd’hui</h2>${todo}</section>` : ''}
-      <section class="card"><h2>📈 Forme sur 14 jours</h2>${formeBars()}<p class="hint">Score calculé à partir de ton check-up : sommeil, énergie, courbatures, stress, moral.</p></section>`;
+        ${healed.length ? `<details><summary class="small">${_t('Blessures guéries')} (${healed.length})</summary><ul class="list">${healed.map(i => `<li><button class="rowbtn" data-action="open-inj" data-id="${i.id}"><span>${h(RC.injLabel(i))}${i.since ? `<br><span class="small muted">${_t('depuis le')} ${h(D.nice(i.since, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul></details>` : ''}</section>
+      <section class="card"><h2>📅 ${_t('Prochains rendez-vous')}</h2>${apptList(upcomingAppts())}${apptForm()}</section>
+      ${todo ? `<section class="card"><h2>📝 ${_t('Exos du kiné aujourd’hui')}</h2>${todo}</section>` : ''}
+      <section class="card"><h2>📈 ${_t('Forme sur 14 jours')}</h2>${formeBars()}<p class="hint">${_t('Score calculé à partir de ton check-up : sommeil, énergie, courbatures, stress, moral.')}</p></section>`;
   }
 
   // Après l'ajout des exos : le joueur choisit comment les faire.
   function modeChoice(i) {
-    if (!i.exoMode || ui.modeEdit) return `<div class="ask"><p><b>Comment veux-tu faire ces exercices ?</b></p>
-      <button class="choice" data-action="kx-mode" data-id="${i.id}" data-m="integre"><b>🏋️ Dans mes séances</b><span class="small">Ils remplacent les soins automatiques de l’app, au début de chaque séance. Ceux à faire tous les jours restent aussi en liste à cocher.</span></button>
-      <button class="choice" data-action="kx-mode" data-id="${i.id}" data-m="apart"><b>📝 En mini-programme à part</b><span class="small">Une liste à cocher chaque jour sur l’accueil, séparée de tes séances.</span></button></div>`;
-    return `<p class="small">${i.exoMode === 'apart' ? '📝 <b>Mini-programme à part</b> : liste à cocher sur l’accueil.' : '🏋️ <b>Intégrés à tes séances</b>, au début de chaque séance.'} <button class="link" data-action="kx-mode-edit">Changer</button></p>`;
+    if (!i.exoMode || ui.modeEdit) return `<div class="ask"><p><b>${_t('Comment veux-tu faire ces exercices ?')}</b></p>
+      <button class="choice" data-action="kx-mode" data-id="${i.id}" data-m="integre"><b>🏋️ ${_t('Dans mes séances')}</b><span class="small">${_t('Ils remplacent les soins automatiques de l’app, au début de chaque séance. Ceux à faire tous les jours restent aussi en liste à cocher.')}</span></button>
+      <button class="choice" data-action="kx-mode" data-id="${i.id}" data-m="apart"><b>📝 ${_t('En mini-programme à part')}</b><span class="small">${_t('Une liste à cocher chaque jour sur l’accueil, séparée de tes séances.')}</span></button></div>`;
+    return `<p class="small">${i.exoMode === 'apart' ? '📝 <b>' + _t('Mini-programme à part') + '</b> : ' + _t('liste à cocher sur l’accueil.') + '' : '🏋️ <b>' + _t('Intégrés à tes séances') + '</b>, ' + _t('au début de chaque séance.') + ''} <button class="link" data-action="kx-mode-edit">${_t('Changer')}</button></p>`;
   }
 
   function renderInjury() {
@@ -970,57 +972,57 @@
     const d = i.diag || {}, mine = appts().filter(a => a.injId === i.id).sort((a, b) => a.date.localeCompare(b.date));
     const painHist = [];
     for (let k = 20; k >= 0; k--) { const w = state.wellness[D.add(D.today(), -k)]; if (w && w.pain && w.pain[i.id] != null) painHist.push(Number(w.pain[i.id])); }
-    return `<header class="top">${ui.injFrom === 'checkup' ? '<button class="link" data-action="resume-checkup">← Retour au check-up</button>' : '<button class="link" data-action="tab" data-tab="health">← Santé</button>'}<h1>${h(RC.injLabel(i))}</h1>
-        <p class="muted small">${i.since ? 'Depuis le ' + h(D.nice(i.since, { day: 'numeric', month: 'long', year: 'numeric' })) : ''}${i.active === false ? ' · guérie' : ''}</p></header>
-      <section class="card"><h2>Où en est-elle ?</h2>
-        <label>Stade<select data-inj="${i.id}" data-k="stage">${RC.STAGES.map(s => opt(s.id, s.label, i.stage)).join('')}</select></label>
+    return `<header class="top">${ui.injFrom === 'checkup' ? '<button class="link" data-action="resume-checkup">← ' + _t('Retour au check-up') + '</button>' : '<button class="link" data-action="tab" data-tab="health">← ' + _t('Santé') + '</button>'}<h1>${h(RC.injLabel(i))}</h1>
+        <p class="muted small">${i.since ? _t('Depuis le ') + h(D.nice(i.since, { day: 'numeric', month: 'long', year: 'numeric' })) : ''}${i.active === false ? _t(' · guérie') : ''}</p></header>
+      <section class="card"><h2>${_t('Où en est-elle ?')}</h2>
+        <label>${_t('Stade')}<select data-inj="${i.id}" data-k="stage">${RC.STAGES.map(s => opt(s.id, s.label, i.stage)).join('')}</select></label>
         <p class="hint">${h(RC.STAGE[i.stage].desc)}</p>
-        <p class="lbl">Douleur actuelle</p>${painRange('data-inj-pain', i.id, i.pain)}
-        ${painHist.length > 1 ? `<p class="small muted">Évolution (3 semaines) ${sparkline(painHist)}</p>` : ''}</section>
-      <section class="card"><h2>🩺 Diagnostic</h2>
-        <label>Ce qui a été diagnostiqué<input data-injd="text" value="${h(d.text || '')}" placeholder="Ex. : élongation de l’ischio, grade 1"></label>
-        <div class="row two"><label>Par<select data-injd="by">${WHO.map(([v, l]) => opt(v, l, d.by || 'medecin')).join('')}</select></label>
-          <label>Le<input type="date" data-injd="date" value="${h(d.date || '')}" max="${D.today()}"></label></div></section>
-      <section class="card"><h2>📋 Notes et consignes</h2>
-        <label>Ce que le médecin ou le kiné t’a dit <span class="muted small">(prends des notes, comme ça vient)</span><textarea rows="5" data-inj="${i.id}" data-k="advice" placeholder="Ex. :&#10;Glace 3 fois par jour&#10;Pont fessier 3x12 tous les jours&#10;Équilibre sur une jambe 3x30s, 4 fois par semaine">${h(i.advice || '')}</textarea></label>
-        <button class="btn secondary" data-action="kx-scan" data-id="${i.id}">🔎 Trouver les exercices dans mes notes</button>
-        ${ui.kxFound ? (ui.kxFound.length ? `<div class="found"><p><b>${ui.kxFound.length} exercice${ui.kxFound.length > 1 ? 's' : ''} trouvé${ui.kxFound.length > 1 ? 's' : ''}</b> : vérifie avant d’ajouter.</p>
+        <p class="lbl">${_t('Douleur actuelle')}</p>${painRange('data-inj-pain', i.id, i.pain)}
+        ${painHist.length > 1 ? `<p class="small muted">${_t('Évolution (3 semaines)')} ${sparkline(painHist)}</p>` : ''}</section>
+      <section class="card"><h2>🩺 ${_t('Diagnostic')}</h2>
+        <label>${_t('Ce qui a été diagnostiqué')}<input data-injd="text" value="${h(d.text || '')}" placeholder="${h(_t('Ex. : élongation de l’ischio, grade 1'))}"></label>
+        <div class="row two"><label>${_t('Par')}<select data-injd="by">${WHO.map(([v, l]) => opt(v, l, d.by || 'medecin')).join('')}</select></label>
+          <label>${_t('Le')}<input type="date" data-injd="date" value="${h(d.date || '')}" max="${D.today()}"></label></div></section>
+      <section class="card"><h2>📋 ${_t('Notes et consignes')}</h2>
+        <label>${_t('Ce que le médecin ou le kiné t’a dit')} <span class="muted small">(${_t('prends des notes, comme ça vient')})</span><textarea rows="5" data-inj="${i.id}" data-k="advice" placeholder="${h(_t('Ex. :&#10;Glace 3 fois par jour&#10;Pont fessier 3x12 tous les jours&#10;Équilibre sur une jambe 3x30s, 4 fois par semaine'))}">${h(i.advice || '')}</textarea></label>
+        <button class="btn secondary" data-action="kx-scan" data-id="${i.id}">🔎 ${_t('Trouver les exercices dans mes notes')}</button>
+        ${ui.kxFound ? (ui.kxFound.length ? `<div class="found"><p><b>${ui.kxFound.length} ${_t('exercice')}${ui.kxFound.length > 1 ? 's' : ''} ${_t('trouvé')}${ui.kxFound.length > 1 ? 's' : ''}</b> : ${_t('vérifie avant d’ajouter.')}</p>
           <ul class="checklist">${ui.kxFound.map((f, k) => `<li><label class="inline"><input type="checkbox" data-kxf="${k}" checked><span><b>${h(f.name)}</b><br><span class="small muted">${h([f.dose, RC.FREQ[f.freq]].filter(Boolean).join(' · '))}</span></span></label></li>`).join('')}</ul>
-          <div class="row"><button class="btn" data-action="kx-add-found" data-id="${i.id}">Ajouter ces exercices</button><button class="btn secondary" data-action="kx-found-cancel">Annuler</button></div></div>`
-          : '<p class="small muted">Aucun nouvel exercice repéré. Écris une ligne par exercice avec un dosage (« 3x12 », « 3x30s ») ou une fréquence (« tous les jours », « 3 fois par semaine »).</p>') : ''}
-        <label>Interdit pour l’instant <span class="muted small">(facultatif)</span><textarea rows="2" data-inj="${i.id}" data-k="restrictions" placeholder="Ex. : pas de contact, pas de sprint">${h(i.restrictions || '')}</textarea></label>
-        <p class="hint">Tes notes et ce qui est interdit s’affichent en haut de chacune de tes séances.</p></section>
-      <section class="card" id="exos"><h2>📝 Exos du kiné</h2>
-        ${RC.hasKine(i) ? modeChoice(i) : '<p class="hint">Saisis-les ici, ou écris-les dans tes notes ci-dessus : l’app les repère.</p>'}
+          <div class="row"><button class="btn" data-action="kx-add-found" data-id="${i.id}">${_t('Ajouter ces exercices')}</button><button class="btn secondary" data-action="kx-found-cancel">${_t('Annuler')}</button></div></div>`
+          : '<p class="small muted">' + _t('Aucun nouvel exercice repéré. Écris une ligne par exercice avec un dosage (« 3x12 », « 3x30s ») ou une fréquence (« tous les jours », « 3 fois par semaine »).') + '</p>') : ''}
+        <label>${_t('Interdit pour l’instant')} <span class="muted small">(${_t('facultatif')})</span><textarea rows="2" data-inj="${i.id}" data-k="restrictions" placeholder="${h(_t('Ex. : pas de contact, pas de sprint'))}">${h(i.restrictions || '')}</textarea></label>
+        <p class="hint">${_t('Tes notes et ce qui est interdit s’affichent en haut de chacune de tes séances.')}</p></section>
+      <section class="card" id="exos"><h2>📝 ${_t('Exos du kiné')}</h2>
+        ${RC.hasKine(i) ? modeChoice(i) : '<p class="hint">' + _t('Saisis-les ici, ou écris-les dans tes notes ci-dessus : l’app les repère.') + '</p>'}
         <ul class="list">${(i.exos || []).map(x => `<li><span><b>${h(x.name)}</b><br><span class="small muted">${h([x.dose, RC.FREQ[x.freq]].filter(Boolean).join(' · '))}</span>${x.note ? `<br><span class="small">${h(x.note)}</span>` : ''}</span>
-          <button class="icon" data-action="del-kx" data-inj="${i.id}" data-id="${x.id}" aria-label="Supprimer ${h(x.name)}">✕</button></li>`).join('') || '<li class="muted">Aucun exercice saisi.</li>'}</ul>
-        <details class="sub-card" ${(i.exos || []).length && !ui.kxOpen ? '' : 'open'}><summary>＋ Ajouter un exercice</summary>
-          <label>Nom de l’exercice<input id="kx-name" placeholder="Ex. : pont fessier sur une jambe"></label>
-          <div class="row two"><label>Dosage<input id="kx-dose" placeholder="Ex. : 3 × 12, ou 3 × 30 s"></label>
-            <label>Fréquence<select id="kx-freq">${Object.keys(RC.FREQ).filter(k => !(k === 'seance' && i.exoMode === 'apart')).map(k => opt(k, RC.FREQ[k], 'jour')).join('')}</select></label></div>
-          <label>Note <span class="muted small">(facultatif)</span><input id="kx-note" placeholder="Ex. : lentement, sans douleur"></label>
-          <button class="btn secondary" data-action="add-kx" data-id="${i.id}">Ajouter l’exercice</button></details></section>
-      <section class="card"><h2>📅 Rendez-vous</h2>${apptList(mine)}${apptForm(i.id)}</section>
-      ${(i.history || []).length ? `<section class="card"><h2>🕓 Historique</h2><ul class="timeline">${i.history.slice().reverse().map(e => `<li><span class="small muted">${h(D.nice(e.date, { day: 'numeric', month: 'short' }))}</span> ${h(e.text)}</li>`).join('')}</ul></section>` : ''}
-      <div class="row"><button class="btn secondary" data-action="toggle-inj" data-id="${i.id}">${i.active === false ? 'Elle est revenue' : 'Marquer comme guérie'}</button>
-        <button class="btn danger" data-action="del-inj" data-id="${i.id}">Supprimer</button></div>`;
+          <button class="icon" data-action="del-kx" data-inj="${i.id}" data-id="${x.id}" aria-label="Supprimer ${h(x.name)}">✕</button></li>`).join('') || '<li class="muted">' + _t('Aucun exercice saisi.') + '</li>'}</ul>
+        <details class="sub-card" ${(i.exos || []).length && !ui.kxOpen ? '' : 'open'}><summary>${_t('＋ Ajouter un exercice')}</summary>
+          <label>${_t('Nom de l’exercice')}<input id="kx-name" placeholder="${h(_t('Ex. : pont fessier sur une jambe'))}"></label>
+          <div class="row two"><label>${_t('Dosage')}<input id="kx-dose" placeholder="${h(_t('Ex. : 3 × 12, ou 3 × 30 s'))}"></label>
+            <label>${_t('Fréquence')}<select id="kx-freq">${Object.keys(RC.FREQ).filter(k => !(k === 'seance' && i.exoMode === 'apart')).map(k => opt(k, RC.FREQ[k], 'jour')).join('')}</select></label></div>
+          <label>${_t('Note')} <span class="muted small">(${_t('facultatif')})</span><input id="kx-note" placeholder="${h(_t('Ex. : lentement, sans douleur'))}"></label>
+          <button class="btn secondary" data-action="add-kx" data-id="${i.id}">${_t('Ajouter l’exercice')}</button></details></section>
+      <section class="card"><h2>📅 ${_t('Rendez-vous')}</h2>${apptList(mine)}${apptForm(i.id)}</section>
+      ${(i.history || []).length ? `<section class="card"><h2>🕓 ${_t('Historique')}</h2><ul class="timeline">${i.history.slice().reverse().map(e => `<li><span class="small muted">${h(D.nice(e.date, { day: 'numeric', month: 'short' }))}</span> ${h(e.text)}</li>`).join('')}</ul></section>` : ''}
+      <div class="row"><button class="btn secondary" data-action="toggle-inj" data-id="${i.id}">${i.active === false ? _t('Elle est revenue') : _t('Marquer comme guérie')}</button>
+        <button class="btn danger" data-action="del-inj" data-id="${i.id}">${_t('Supprimer')}</button></div>`;
   }
 
   /* ================= NUTRITION ================= */
   function renderNutrition() {
     const today = D.today(), dt = dayTypeOn(today), n = RC.nutritionAdvice(P(), dt), tg = FD.targets(P(), dt);
     const range = (r, u) => h(r[0] + '-' + r[1]) + ' ' + u;
-    return `<header class="top"><h1>Nutrition</h1><p class="muted small">${h(D.nice(today))} · ${h(dtName(dt))}</p></header>
-      <section class="card"><h2>🎯 Mes besoins du jour</h2>${facts([
-        ['🔥', 'Énergie', range(tg.kcal, 'kcal'), 'gold'],
-        ['🍗', 'Protéines', range(n.protG, 'g'), 'sky', '1,6 à 2,2 g par kg'],
-        ['🍚', 'Glucides', range(n.carbsG, 'g'), 'sky', String(n.carbsPerKg[0]) + ' à ' + n.carbsPerKg[1] + ' g par kg'],
-        ['💧', 'Eau', h(n.waterL) + ' L', 'sky', '+ 0,5 L par heure d’effort'],
+    return `<header class="top"><h1>${_t('Nutrition')}</h1><p class="muted small">${h(D.nice(today))} · ${h(dtName(dt))}</p></header>
+      <section class="card"><h2>🎯 ${_t('Mes besoins du jour')}</h2>${facts([
+        ['🔥', _t('Énergie'), range(tg.kcal, 'kcal'), 'gold'],
+        ['🍗', _t('Protéines'), range(n.protG, 'g'), 'sky', _t('1,6 à 2,2 g par kg')],
+        ['🍚', _t('Glucides'), range(n.carbsG, 'g'), 'sky', String(n.carbsPerKg[0]) + _t(' à ') + n.carbsPerKg[1] + _t(' g par kg')],
+        ['💧', _t('Eau'), h(n.waterL) + ' L', 'sky', _t('+ 0,5 L par heure d’effort')],
       ])}</section>
-      <section class="card"><h2>🍽️ Mes repas</h2>${foodSummary(today) || '<p class="muted small">Rien de noté aujourd’hui.</p>'}<button class="btn" data-action="open-food" data-date="${today}">Noter mes repas</button></section>
-      <section class="card"><div class="row between"><h2>✅ Mes habitudes</h2><button class="link" data-action="edit-step" data-step="recovery">Modifier</button></div>
-        ${facts([['📋', 'Bonnes habitudes', h(n.score) + ' / ' + RC.NUTRI_Q.length, n.score >= RC.NUTRI_Q.length - 1 ? 'green' : n.score >= RC.NUTRI_Q.length / 2 ? 'gold' : 'red']])}
-        ${n.items.length ? `<h3 class="facts-title">À améliorer</h3>${tipRows(n.items)}` : ''}</section>`;
+      <section class="card"><h2>🍽️ ${_t('Mes repas')}</h2>${foodSummary(today) || '<p class="muted small">' + _t('Rien de noté aujourd’hui.') + '</p>'}<button class="btn" data-action="open-food" data-date="${today}">${_t('Noter mes repas')}</button></section>
+      <section class="card"><div class="row between"><h2>✅ ${_t('Mes habitudes')}</h2><button class="link" data-action="edit-step" data-step="recovery">${_t('Modifier')}</button></div>
+        ${facts([['📋', _t('Bonnes habitudes'), h(n.score) + ' / ' + RC.NUTRI_Q.length, n.score >= RC.NUTRI_Q.length - 1 ? 'green' : n.score >= RC.NUTRI_Q.length / 2 ? 'gold' : 'red']])}
+        ${n.items.length ? `<h3 class="facts-title">${_t('À améliorer')}</h3>${tipRows(n.items)}` : ''}</section>`;
   }
 
   /* Conseils en lignes courtes : icône + titre ; le détail s'ouvre d'un appui.
@@ -1033,16 +1035,16 @@
   // Couleur d'une valeur selon la cible : vert dans la cible, or au-dessus, rouge en dessous (journée terminée).
   const macroColor = (v, r, complete) => v > r[1] ? 'gold' : v >= r[0] ? 'green' : complete ? 'red' : '';
   // Petites pastilles « 520 kcal · 35 g prot. · … » pour un repas.
-  const macroChips = t => `<div class="mchips"><span class="mchip kcal"><b>${t.kcal}</b> kcal</span><span class="mchip"><b>${Math.round(t.p)}</b> g prot.</span><span class="mchip"><b>${Math.round(t.c)}</b> g gluc.</span><span class="mchip"><b>${Math.round(t.f)}</b> g lip.</span></div>`;
+  const macroChips = t => `<div class="mchips"><span class="mchip kcal"><b>${t.kcal}</b> ${_t('kcal')}</span><span class="mchip"><b>${Math.round(t.p)}</b> ${_t('g prot.')}</span><span class="mchip"><b>${Math.round(t.c)}</b> ${_t('g gluc.')}</span><span class="mchip"><b>${Math.round(t.f)}</b> ${_t('g lip.')}</span></div>`;
 
   // Onglets internes de « Programme » : Semaine, Suivi, Équipe.
   function progTabs() {
-    const tabs = [['week', 'Semaine'], ['track', 'Suivi']].concat(state.team || canCloud() ? [['team', 'Équipe']] : []);
+    const tabs = [['week', _t('Semaine')], ['track', _t('Suivi')]].concat(state.team || canCloud() ? [['team', _t('Équipe')]] : []);
     const unread = myNotes().some(x => !x.read_at);
-    return `<div class="seg" role="tablist" aria-label="Programme">${tabs.map(([t, l]) => `<button role="tab" aria-selected="${ui.tab === t}" class="${ui.tab === t ? 'on' : ''}" data-tab="${t}">${l}${t === 'team' && unread ? ' <i class="ndot inline" aria-label="non lu"></i>' : ''}</button>`).join('')}</div>`;
+    return `<div class="seg" role="tablist" aria-label="${h(_t('Programme'))}">${tabs.map(([t, l]) => `<button role="tab" aria-selected="${ui.tab === t}" class="${ui.tab === t ? 'on' : ''}" data-tab="${t}">${l}${t === 'team' && unread ? ' <i class="ndot inline" aria-label="' + h(_t('non lu')) + '"></i>' : ''}</button>`).join('')}</div>`;
   }
 
-  const placeLabel = p => ({ salle: '🏢 Salle', maison: '🏠 Maison', terrain: '🌳 Terrain / dehors' }[p] || p);
+  const placeLabel = p => ({ salle: _t('🏢 Salle'), maison: _t('🏠 Maison'), terrain: _t('🌳 Terrain / dehors') }[p] || p);
 
   /* ================= SEMAINE ================= */
   function renderWeek() {
@@ -1052,9 +1054,9 @@
     const days = wp.days.map(d => {
       const chips = [];
       const past = d.date <= today;
-      const dChip = (type, cls, txt) => { const l = findLog(d.date, type); return past ? `<button class="chip ${cls} ${l ? 'done' : ''}" data-action="open-debrief" data-date="${d.date}" data-type="${type}">${txt}${l ? ' ✓' : ' · bilan'}</button>` : `<div class="chip ${cls}">${txt}</div>`; };
+      const dChip = (type, cls, txt) => { const l = findLog(d.date, type); return past ? `<button class="chip ${cls} ${l ? 'done' : ''}" data-action="open-debrief" data-date="${d.date}" data-type="${type}">${txt}${l ? ' ✓' : _t(' · bilan')}</button>` : `<div class="chip ${cls}">${txt}</div>`; };
       if (d.match) chips.push(dChip('MATCH', 'match', '🏉 ' + h(matchLabel(d.match))));
-      if (d.team) chips.push(dChip('TEAM', 'team', '👥 Équipe'));
+      if (d.team) chips.push(dChip('TEAM', 'team', _t('👥 Équipe')));
       d.sessions.forEach(s => {
         const done = findLog(d.date, skey(s));
         const chip = `<button class="chip sess ${done ? 'done' : ''} ${s.optional ? 'opt' : ''}" data-action="open-session" data-date="${d.date}" data-type="${skey(s)}">${s.movedFrom ? '↪ ' : ''}${s.icon} ${h(s.label)}${s.warn ? ' ⚠️' : ''}${done ? ' ✓' : ''}</button>`;
@@ -1062,19 +1064,19 @@
       });
       d.cancelled.concat(d.replaced).forEach(s => chips.push(`<button class="chip sess off" data-action="sess-menu" data-date="${d.date}" data-type="${skey(s)}"><s>${s.icon} ${h(s.label)}</s> · ${s.change.act === 'cancel' ? t('annulée') : t('remplacée')}</button>`));
       d.free.forEach(l => chips.push(`<button class="chip sess done libre" data-action="open-session" data-date="${d.date}" data-type="${l.type}">${h(freeLabel(l))} ✓</button>`));
-      if (!chips.length) chips.push('<div class="chip rest">Repos</div>');
+      if (!chips.length) chips.push('<div class="chip rest">' + _t('Repos') + '</div>');
       if (past) chips.push(`<button class="chip add" data-action="add-free" data-date="${d.date}" aria-label="${h(t('Noter une séance non prévue') + ' · ' + D.nice(d.date))}">+</button>`);
-      const md = d.match ? 'MD' : d.toNext !== null && d.toNext <= 5 ? 'MD-' + d.toNext : d.fromPrev !== null && d.fromPrev <= 2 ? 'MD+' + d.fromPrev : '';
+      const md = d.match ? 'MD' : d.toNext !== null && d.toNext <= 5 ? _t('MD-') + d.toNext : d.fromPrev !== null && d.fromPrev <= 2 ? _t('MD+') + d.fromPrev : '';
       return `<div class="day ${d.date === today ? 'today' : ''}"><div class="dname">${RC.DAYS_SHORT[d.i]}<br><span class="small">${D.parse(d.date).getDate()}</span>${md ? `<span class="md">${md}</span>` : ''}</div><div class="dchips">${chips.join('')}</div></div>`;
     }).join('');
-    return `${progTabs()}<header class="top row between"><button class="icon" data-action="wk" data-d="-1" aria-label="Semaine précédente">◀</button>
-        <div class="center"><h1>Semaine</h1><p class="muted small">du ${h(D.nice(monday, { day: 'numeric', month: 'short' }))} au ${h(D.nice(wp.ctx.sunday, { day: 'numeric', month: 'short' }))}</p></div>
-        <button class="icon" data-action="wk" data-d="1" aria-label="Semaine suivante">▶</button></header>
+    return `${progTabs()}<header class="top row between"><button class="icon" data-action="wk" data-d="-1" aria-label="${h(_t('Semaine précédente'))}">◀</button>
+        <div class="center"><h1>${_t('Semaine')}</h1><p class="muted small">${h(_t('du {a} au {b}', { a: D.nice(monday, { day: 'numeric', month: 'short' }), b: D.nice(wp.ctx.sunday, { day: 'numeric', month: 'short' }) }))}</p></div>
+        <button class="icon" data-action="wk" data-d="1" aria-label="${h(_t('Semaine suivante'))}">▶</button></header>
       ${phaseCard(wp.ctx)}
       <div class="week">${days}</div>
-      ${wp.missing.length ? `<div class="card info">Pas de créneau compatible pour : ${h(wp.missing.join(', '))}. Ajoutez une disponibilité dans le Profil pour les placer.</div>` : ''}
+      ${wp.missing.length ? `<div class="card info">${_t('Pas de créneau compatible pour :')} ${h(wp.missing.join(', '))}${_t('. Ajoutez une disponibilité dans le Profil pour les placer.')}</div>` : ''}
       <p class="hint">${t('Touche ⋯ à côté d’une séance pour la reporter, l’annuler ou noter ce que tu as fait à la place.')} ${trainMode() === 'hard' ? '🔥 ' + t('Mode exigeant') : '😎 ' + t('Mode cool')} ${t('(à changer dans le Profil).')}</p>
-      <p class="hint">MD = jour de match. Les séances lourdes sont placées loin du match (MD-4/-5), l'activation la veille ou l'avant-veille, la récupération le lendemain.</p>`;
+      <p class="hint">${_t('MD = jour de match. Les séances lourdes sont placées loin du match (MD-4/-5), l\'activation la veille ou l\'avant-veille, la récupération le lendemain.')}</p>`;
   }
 
   /* ================= SEMAINE MODULABLE : REPORTER, ANNULER, REMPLACER, AJOUTER ================= */
@@ -1084,9 +1086,9 @@
   const changes = () => (state.changes = state.changes || {});
   const reasonTxt = r => { const x = RC.CANCEL_REASONS.find(c => c[0] === r); return x ? x[2] + ' ' + t(x[1]).toLowerCase() : ''; };
   const ACTIVITIES = [
-    ['muscu_haut', '💪', 'Muscu – haut du corps'], ['muscu_bas', '🦵', 'Muscu – bas du corps'], ['muscu_total', '🏋️', 'Muscu – corps complet'],
-    ['course', '🏃', 'Course / cardio'], ['vitesse', '⚡', 'Vitesse & appuis'], ['collectif', '🏉', 'Sport collectif'],
-    ['mobilite', '🧘', 'Mobilité / récupération'], ['autre', '✨', 'Autre'],
+    ['muscu_haut', '💪', _t('Muscu – haut du corps')], ['muscu_bas', '🦵', _t('Muscu – bas du corps')], ['muscu_total', '🏋️', _t('Muscu – corps complet')],
+    ['course', '🏃', _t('Course / cardio')], ['vitesse', '⚡', _t('Vitesse & appuis')], ['collectif', '🏉', _t('Sport collectif')],
+    ['mobilite', '🧘', _t('Mobilité / récupération')], ['autre', '✨', _t('Autre')],
   ];
   const actOf = id => ACTIVITIES.find(a => a[0] === id) || ACTIVITIES[ACTIVITIES.length - 1];
   const freeLabel = l => actOf(l.activity)[1] + ' ' + (l.title || t(actOf(l.activity)[2]));
@@ -1277,7 +1279,7 @@
         <div class="frows">${F.rows.map((r, i) => `<div class="frow"><input list="exo-names" data-fr="${i}" data-k="name" value="${h(r.name)}" placeholder="${t('Exercice')}" aria-label="${t('Exercice')} ${i + 1}">
           <div class="row nowrap"><input type="number" inputmode="numeric" data-fr="${i}" data-k="sets" value="${h(r.sets)}" placeholder="${t('séries')}" aria-label="${t('Séries')}"><span>×</span>
           <input type="number" inputmode="numeric" data-fr="${i}" data-k="reps" value="${h(r.reps)}" placeholder="${t('rép.')}" aria-label="${t('Répétitions')}"><span>@</span>
-          <input type="number" inputmode="decimal" data-fr="${i}" data-k="kg" value="${h(r.kg)}" placeholder="kg" aria-label="${t('Charge en kg')}">
+          <input type="number" inputmode="decimal" data-fr="${i}" data-k="kg" value="${h(r.kg)}" placeholder="${h(_t('kg'))}" aria-label="${t('Charge en kg')}">
           <button class="icon" data-action="free-del-row" data-i="${i}" aria-label="${t('Retirer')}">✕</button></div></div>`).join('')}</div>
         <button class="btn secondary" data-action="free-add-row">+ ${t('Ajouter un exercice')}</button></div>
       <div class="card"><h2>${t('Bilan')}</h2>
@@ -1331,8 +1333,8 @@
     }
     const kineNotes = [];
     P().injuries.filter(i => i.active !== false).forEach(i => {
-      if (i.restrictions) kineNotes.push(`⛔ ${RC.injLabel(i)} – interdit pour l’instant : ${i.restrictions}`);
-      if (i.advice) { const a = i.advice.replace(/\s*\n\s*/g, ' · '); kineNotes.push(`🩺 ${RC.injLabel(i)} – notes du soignant : ${a.length > 180 ? a.slice(0, 177) + '…' : a}`); }
+      if (i.restrictions) kineNotes.push(`⛔ ${RC.injLabel(i)} – ${_t('interdit pour l’instant :')} ${i.restrictions}`);
+      if (i.advice) { const a = i.advice.replace(/\s*\n\s*/g, ' · '); kineNotes.push(`🩺 ${RC.injLabel(i)} – ${_t('notes du soignant :')} ${a.length > 180 ? a.slice(0, 177) + '…' : a}`); }
     });
     sess.notes = kineNotes.concat(adapt.notes, sess.notes);
     sess.date = date; sess.readiness = r;
@@ -1347,11 +1349,11 @@
   function loadAdapt(date) {
     const notes = []; let light = false;
     const tl = RC.trainingLoad(state, D.add(date, -1));
-    if (tl.level === 'pic') { light = true; notes.push(`Charge des 7 derniers jours très haute (${tl.ratio.toFixed(1).replace('.', ',')} × ta charge habituelle) : séance allégée pour limiter le risque de blessure.`); }
+    if (tl.level === 'pic') { light = true; notes.push(`${_t('Charge des 7 derniers jours très haute')} (${tl.ratio.toFixed(1).replace('.', ',')} ${_t('× ta charge habituelle) : séance allégée pour limiter le risque de blessure.')}`); }
     const prev = findLog(D.add(date, -1), 'TEAM');
-    if (prev && prev.part !== 'absent' && (Number(prev.rpe) >= 8 || prev.contact === 'plein')) { light = true; notes.push('Entraînement d’équipe intense hier : une série en moins et des charges un peu plus basses.'); }
+    if (prev && prev.part !== 'absent' && (Number(prev.rpe) >= 8 || prev.contact === 'plein')) { light = true; notes.push(_t('Entraînement d’équipe intense hier : une série en moins et des charges un peu plus basses.')); }
     const last = state.logs.filter(l => l.date < date && l.feel).sort((a, b) => b.date.localeCompare(a.date))[0];
-    if (last && last.feel <= 2 && D.diff(date, last.date) <= 2) notes.push('Ta dernière séance était difficile. Écoute tes sensations à l’échauffement et réduis si besoin.');
+    if (last && last.feel <= 2 && D.diff(date, last.date) <= 2) notes.push(_t('Ta dernière séance était difficile. Écoute tes sensations à l’échauffement et réduis si besoin.'));
     return { light, notes };
   }
 
@@ -1362,7 +1364,7 @@
     const ph = RC.PHASES[s.phase];
     let lastBlock = '';
     const items = s.items.map((it, idx) => {
-      const e = EXO[it.id] || (it.kine ? { name: it.name, desc: it.note || 'Exercice donné par ton kiné ou ton médecin. Suis ses consignes : la douleur doit rester supportable (≤ 3/10).', cues: [], safety: 'Arrête et parles-en à ton kiné si la douleur augmente nettement.' } : null) || { name: it.name, desc: 'Exercice du programme importé, non reconnu dans la bibliothèque : l’application ne peut pas vérifier sa compatibilité avec vos blessures.', cues: [], safety: 'Suivez les consignes de votre préparateur physique.' };
+      const e = EXO[it.id] || (it.kine ? { name: it.name, desc: it.note || _t('Exercice donné par ton kiné ou ton médecin. Suis ses consignes : la douleur doit rester supportable (≤ 3/10).'), cues: [], safety: _t('Arrête et parles-en à ton kiné si la douleur augmente nettement.') } : null) || { name: it.name, desc: _t('Exercice du programme importé, non reconnu dans la bibliothèque : l’application ne peut pas vérifier sa compatibilité avec vos blessures.'), cues: [], safety: _t('Suivez les consignes de votre préparateur physique.') };
       const head = it.block !== lastBlock ? `<h3 class="block">${h(it.block)}</h3>` : '';
       lastBlock = it.block;
       const lu = RC.lastUsed(state, it.id);
@@ -1372,37 +1374,37 @@
       if (nSets) {
         setsHtml = `<div class="sets">${Array.from({ length: nSets }, (_, k) => {
           const st = logged && logged.sets[k] || {};
-          return `<div class="set"><span>S${k + 1}</span><input type="number" inputmode="decimal" placeholder="kg" data-set="${idx}" data-n="${k}" data-k="kg" value="${h(st.kg != null ? st.kg : (it.rx.kg || ''))}"><input type="number" inputmode="numeric" placeholder="rép." data-set="${idx}" data-n="${k}" data-k="reps" value="${h(st.reps != null ? st.reps : firstNum(it.rx.reps))}"></div>`;
+          return `<div class="set"><span>S${k + 1}</span><input type="number" inputmode="decimal" placeholder="${h(_t('kg'))}" data-set="${idx}" data-n="${k}" data-k="kg" value="${h(st.kg != null ? st.kg : (it.rx.kg || ''))}"><input type="number" inputmode="numeric" placeholder="${h(_t('rép.'))}" data-set="${idx}" data-n="${k}" data-k="reps" value="${h(st.reps != null ? st.reps : firstNum(it.rx.reps))}"></div>`;
         }).join('')}
-          <label class="inline small">RPE ressenti <select data-rpe="${idx}">${opt('', '—', logged && logged.rpe)}${[6, 7, 8, 9, 10].map(v => opt(v, v, logged && logged.rpe)).join('')}</select></label></div>`;
+          <label class="inline small">${_t('RPE ressenti')} <select data-rpe="${idx}">${opt('', '—', logged && logged.rpe)}${[6, 7, 8, 9, 10].map(v => opt(v, v, logged && logged.rpe)).join('')}</select></label></div>`;
       }
       const open = ui.open[idx];
       return `${head}<div class="exo ${it.rehab ? 'rehab' : ''}">
         <div class="exo-top"><label class="check"><input type="checkbox" data-done="${idx}" ${chk(logged ? logged.done : false)}></label>
           <div data-action="toggle-exo" data-i="${idx}">${exoThumb(e)}</div>
           <div class="exo-main" data-action="toggle-exo" data-i="${idx}"><b>${h(e.name)}</b><div class="rx">${h(it.rx.text)}</div>
-          ${it.sub ? `<div class="sub">↺ Remplace ${h(it.sub.from)} (${h(it.sub.why)})</div>` : ''}
+          ${it.sub ? `<div class="sub">↺ ${_t('Remplace')} ${h(it.sub.from)} (${h(it.sub.why)})</div>` : ''}
           ${it.flag ? `<div class="sub">⚠️ ${h(it.flag)}</div>` : ''}
           ${it.why ? `<div class="small muted">💡 ${h(it.why)}</div>` : ''}
-          ${it.unknown ? `<div class="small muted">Exercice non reconnu</div>` : ''}
-          ${lu ? `<div class="small muted">Dernière fois : ${h(lu.kg)} kg × ${h(lu.reps)} (${h(D.nice(lu.date, { day: 'numeric', month: 'short' }))})</div>` : ''}</div>
+          ${it.unknown ? `<div class="small muted">${_t('Exercice non reconnu')}</div>` : ''}
+          ${lu ? `<div class="small muted">${_t('Dernière fois :')} ${h(lu.kg)} ${_t('kg ×')} ${h(lu.reps)} (${h(D.nice(lu.date, { day: 'numeric', month: 'short' }))})</div>` : ''}</div>
           <button class="icon" data-action="toggle-exo" data-i="${idx}">${open ? '▲' : 'ℹ︎'}</button></div>
         ${open ? `<div class="exo-detail">${exoPhotos(e)}<p>${h(e.desc)}</p><ul>${e.cues.map(c => `<li>${h(c)}</li>`).join('')}</ul><p class="safety">🛡️ ${h(e.safety)}</p>
-          ${e.video ? `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.video)}" target="_blank" rel="noopener">▶ Voir des vidéos de démonstration</a>` : ''}</div>` : ''}
+          ${e.video ? `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.video)}" target="_blank" rel="noopener">▶ ${_t('Voir des vidéos de démonstration')}</a>` : ''}</div>` : ''}
         ${setsHtml}</div>`;
     }).join('');
     const inj = RC.activeInjuries(P());
-    return `<header class="top"><button class="link" data-action="back">← Retour</button>
+    return `<header class="top"><button class="link" data-action="back">← ${_t('Retour')}</button>
         <h1>${s.icon} ${h(s.label)}</h1>
-        <p class="muted">${h(D.nice(s.date))} · ${placeLabel(s.place)} · ≈ ${s.minutes} min</p>
-        <span class="badge" style="background:${ph.color}">${h(ph.label)}</span>${s.deload ? ' <span class="badge gray">Semaine allégée</span>' : ''}</header>
+        <p class="muted">${h(D.nice(s.date))} · ${placeLabel(s.place)} · ≈ ${s.minutes} ${_t('min')}</p>
+        <span class="badge" style="background:${ph.color}">${h(ph.label)}</span>${s.deload ? ' <span class="badge gray">' + _t('Semaine allégée') + '</span>' : ''}</header>
       ${s.readiness && s.readiness.level !== 'bon' ? `<div class="card warn">${h(s.readiness.msg)}</div>` : ''}
       ${s.notes.length ? `<div class="card info">${s.notes.map(n => `<p>${h(n)}</p>`).join('')}</div>` : ''}
-      ${inj.length ? `<div class="card info small">Règle douleur : pendant les exercices de soins, la douleur doit rester ≤ 3/10 et revenir à son niveau habituel le lendemain matin. Sinon, réduire la charge.</div>` : ''}
+      ${inj.length ? `<div class="card info small">${_t('Règle douleur : pendant les exercices de soins, la douleur doit rester ≤ 3/10 et revenir à son niveau habituel le lendemain matin. Sinon, réduire la charge.')}</div>` : ''}
       <div class="items">${items}</div>
-      <div class="card"><h2>Bilan de la séance</h2>
+      <div class="card"><h2>${_t('Bilan de la séance')}</h2>
         ${debriefForm('PERSO', log, s.minutes)}
-        <button class="btn" data-action="save-session">${log ? 'Mettre à jour' : 'Terminer la séance ✓'}</button></div>`;
+        <button class="btn" data-action="save-session">${log ? _t('Mettre à jour') : _t('Terminer la séance ✓')}</button></div>`;
   }
 
   function saveSession() {
@@ -1435,33 +1437,33 @@
   }
 
   /* ================= BILAN DE SÉANCE ================= */
-  const FEELS = [[1, '😣', 'Très mal'], [2, '😕', 'Difficile'], [3, '😐', 'Correct'], [4, '🙂', 'Bien'], [5, '😃', 'Excellent']];
-  const RPE_TXT = ['', 'très facile', 'facile', 'modéré', 'un peu dur', 'dur', 'dur +', 'très dur', 'très dur +', 'presque maximal', 'maximal'];
-  const WHEN = [['pendant', 'Pendant'], ['apres', 'Après'], ['choc', 'Après un choc']];
+  const FEELS = [[1, '😣', _t('Très mal')], [2, '😕', _t('Difficile')], [3, '😐', _t('Correct')], [4, '🙂', _t('Bien')], [5, '😃', _t('Excellent')]];
+  const RPE_TXT = ['', _t('très facile'), _t('facile'), _t('modéré'), _t('un peu dur'), _t('dur'), _t('dur +'), _t('très dur'), _t('très dur +'), _t('presque maximal'), _t('maximal')];
+  const WHEN = [['pendant', _t('Pendant')], ['apres', _t('Après')], ['choc', _t('Après un choc')]];
 
   function debriefForm(kind, log, defMinutes) {
     log = log || {};
     const inj = RC.activeInjuries(P());
     const pains = {}; (log.pains || []).forEach(x => { pains[x.zone] = x; });
     let extra = '';
-    if (kind === 'TEAM') extra = `<label>Participation<select id="db-part">${opt('complet', 'Toute la séance', log.part)}${opt('partiel', 'Une partie seulement', log.part)}${opt('absent', 'Absent', log.part)}</select></label>
-      <label>Contacts<select id="db-contact">${opt('aucun', 'Sans contact', log.contact)}${opt('leger', 'Contact léger (toucher, boucliers)', log.contact)}${opt('plein', 'Plein contact, plaquages', log.contact)}</select></label>`;
+    if (kind === 'TEAM') extra = `<label>${_t('Participation')}<select id="db-part">${opt('complet', _t('Toute la séance'), log.part)}${opt('partiel', _t('Une partie seulement'), log.part)}${opt('absent', _t('Absent'), log.part)}</select></label>
+      <label>${_t('Contacts')}<select id="db-contact">${opt('aucun', _t('Sans contact'), log.contact)}${opt('leger', _t('Contact léger (toucher, boucliers)'), log.contact)}${opt('plein', _t('Plein contact, plaquages'), log.contact)}</select></label>`;
     return `<div class="debrief">
-      <p class="lbl">Comment ça s’est passé ?</p>
+      <p class="lbl">${_t('Comment ça s’est passé ?')}</p>
       <div class="feel">${FEELS.map(([v, e, l]) => `<label><input type="radio" name="db-feel" value="${v}" ${Number(log.feel) === v ? 'checked' : ''}><span>${e}<small>${l}</small></span></label>`).join('')}</div>
       ${extra}
-      <div class="row two"><label>${kind === 'MATCH' ? 'Minutes jouées' : 'Durée (min)'}<input type="number" inputmode="numeric" min="0" max="300" id="db-min" value="${h(log.minutes != null ? log.minutes : defMinutes)}"></label>
-        <label>Effort ressenti<select id="db-rpe">${opt('', '—', log.rpe)}${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => opt(v, v + ' – ' + RPE_TXT[v], log.rpe)).join('')}</select></label></div>
-      ${inj.map(i => `<label>Douleur ${h(RC.injLabel(i))} (0-10)<input type="number" min="0" max="10" inputmode="numeric" data-spain="${i.id}" value="${h(log.pain && log.pain[i.id] != null ? log.pain[i.id] : '')}"></label>`).join('')}
-      <p class="lbl">${inj.length ? 'Une autre douleur ?' : 'As-tu eu mal quelque part ?'} <span class="small muted">Touche la zone.</span></p>
+      <div class="row two"><label>${kind === 'MATCH' ? _t('Minutes jouées') : _t('Durée (min)')}<input type="number" inputmode="numeric" min="0" max="300" id="db-min" value="${h(log.minutes != null ? log.minutes : defMinutes)}"></label>
+        <label>${_t('Effort ressenti')}<select id="db-rpe">${opt('', '—', log.rpe)}${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => opt(v, v + ' – ' + RPE_TXT[v], log.rpe)).join('')}</select></label></div>
+      ${inj.map(i => `<label>${_t('Douleur')} ${h(RC.injLabel(i))} (0-10)<input type="number" min="0" max="10" inputmode="numeric" data-spain="${i.id}" value="${h(log.pain && log.pain[i.id] != null ? log.pain[i.id] : '')}"></label>`).join('')}
+      <p class="lbl">${inj.length ? _t('Une autre douleur ?') : _t('As-tu eu mal quelque part ?')} <span class="small muted">${_t('Touche la zone.')}</span></p>
       <div class="pzones">${RC.ZONES.map(z => {
         const pz = pains[z.id];
         return `<div class="pz ${pz ? 'on' : ''}"><label class="pz-chip"><input type="checkbox" data-pz="${z.id}" ${chk(pz)}>${h(z.label)}</label>
-          <div class="pdetail" ${pz ? '' : 'hidden'}>${z.sided ? `<select data-pside="${z.id}">${opt('g', 'Gauche', pz && pz.side)}${opt('d', 'Droite', pz && pz.side)}${opt('gd', 'Les deux', pz && pz.side)}</select>` : ''}
-            <label class="inline">Intensité <input type="number" min="1" max="10" inputmode="numeric" data-plevel="${z.id}" value="${h(pz ? pz.level : 3)}"> /10</label>
+          <div class="pdetail" ${pz ? '' : 'hidden'}>${z.sided ? `<select data-pside="${z.id}">${opt('g', _t('Gauche'), pz && pz.side)}${opt('d', _t('Droite'), pz && pz.side)}${opt('gd', _t('Les deux'), pz && pz.side)}</select>` : ''}
+            <label class="inline">${_t('Intensité')} <input type="number" min="1" max="10" inputmode="numeric" data-plevel="${z.id}" value="${h(pz ? pz.level : 3)}"> /10</label>
             <select data-pwhen="${z.id}">${WHEN.map(([v, l]) => opt(v, l, pz && pz.when)).join('')}</select></div></div>`;
       }).join('')}</div>
-      <label>Commentaire<input id="db-note" value="${h(log.note || '')}" placeholder="Ex. : jambes lourdes, bonne séance de passes"></label>
+      <label>${_t('Commentaire')}<input id="db-note" value="${h(log.note || '')}" placeholder="${h(_t('Ex. : jambes lourdes, bonne séance de passes'))}"></label>
     </div>`;
   }
 
@@ -1488,16 +1490,16 @@
     const all = (log.pains || []).map(x => ({ label: RC.ZONE[x.zone].label + (x.side === 'g' ? ' G' : x.side === 'd' ? ' D' : ''), level: x.level, when: x.when }))
       .concat(Object.keys(log.pain || {}).map(id => { const i = RC.activeInjuries(P()).find(x => x.id === id); return i && { label: RC.injLabel(i), level: log.pain[id], known: true }; }).filter(Boolean));
     all.forEach(x => {
-      if (x.level >= 7 || (x.when === 'choc' && x.level >= 5)) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> L’app met cette zone au repos. Consulte un médecin ou un kiné vite si tu vois un gonflement, une déformation, une perte de force ou des fourmillements.`);
-      else if (x.level >= 4 && !x.known) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> L’app ménage cette zone pendant 7 jours. Note ta douleur chaque matin dans « Comment vous sentez-vous ? ». À 0-3/10, la restriction s’arrête.`);
-      else if (x.level >= 6 && x.known) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> La douleur dépasse la règle des 3/10 : les charges sur cette zone baissent d’un niveau.`);
+      if (x.level >= 7 || (x.when === 'choc' && x.level >= 5)) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> ${_t('L’app met cette zone au repos. Consulte un médecin ou un kiné vite si tu vois un gonflement, une déformation, une perte de force ou des fourmillements.')}`);
+      else if (x.level >= 4 && !x.known) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> ${_t('L’app ménage cette zone pendant 7 jours. Note ta douleur chaque matin dans « Comment vous sentez-vous ? ». À 0-3/10, la restriction s’arrête.')}`);
+      else if (x.level >= 6 && x.known) msgs.push(`<b>${h(x.label)} : ${x.level}/10.</b> ${_t('La douleur dépasse la règle des 3/10 : les charges sur cette zone baissent d’un niveau.')}`);
     });
-    if (log.feel && log.feel <= 2) msgs.push('Séance difficile notée. Vérifie ton sommeil et ton alimentation. La prochaine séance s’adapte à ta forme du matin.');
-    if (log.type === 'TEAM' && (Number(log.rpe) >= 8 || log.contact === 'plein')) msgs.push('Entraînement d’équipe intense : la séance de force ou de vitesse de demain est allégée.');
+    if (log.feel && log.feel <= 2) msgs.push(_t('Séance difficile notée. Vérifie ton sommeil et ton alimentation. La prochaine séance s’adapte à ta forme du matin.'));
+    if (log.type === 'TEAM' && (Number(log.rpe) >= 8 || log.contact === 'plein')) msgs.push(_t('Entraînement d’équipe intense : la séance de force ou de vitesse de demain est allégée.'));
     const tl = RC.trainingLoad(state, log.date);
-    if (tl.level === 'pic') msgs.push(`Ta charge des 7 derniers jours est ${tl.ratio.toFixed(1).replace('.', ',')} fois ta charge habituelle. Les séances perso sont allégées jusqu’à ce que le rapport repasse sous 1,5.`);
+    if (tl.level === 'pic') msgs.push(`${_t('Ta charge des 7 derniers jours est')} ${tl.ratio.toFixed(1).replace('.', ',')} ${_t('fois ta charge habituelle. Les séances perso sont allégées jusqu’à ce que le rapport repasse sous 1,5.')}`);
     ui.flash = msgs;
-    toast('Bilan enregistré ✓');
+    toast(_t('Bilan enregistré ✓'));
   }
 
   function openDebrief(date, type) {
@@ -1513,12 +1515,12 @@
     const wp = RC.planWeek(state, D.monday(date));
     const day = wp.days[D.dow(date)];
     const def = type === 'MATCH' ? (day.match && day.match.type === '7' ? 42 : 80) : (Number((P().week[D.dow(date)] || {}).teamMin) || 90);
-    return `<header class="top"><button class="link" data-action="back">← Retour</button>
+    return `<header class="top"><button class="link" data-action="back">← ${_t('Retour')}</button>
         <h1>${sessLabel(type)}</h1><p class="muted">${h(D.nice(date))}${type === 'MATCH' && day.match ? ' · ' + h(matchLabel(day.match)) : ''}</p></header>
-      <div class="card"><h2>Bilan</h2>
-        <p class="small muted">Ton bilan règle la suite : charge de la semaine, zones à ménager, séances allégées.</p>
+      <div class="card"><h2>${_t('Bilan')}</h2>
+        <p class="small muted">${_t('Ton bilan règle la suite : charge de la semaine, zones à ménager, séances allégées.')}</p>
         ${debriefForm(type, log, def)}
-        <button class="btn" data-action="save-debrief">${log ? 'Mettre à jour' : 'Enregistrer le bilan ✓'}</button></div>`;
+        <button class="btn" data-action="save-debrief">${log ? _t('Mettre à jour') : _t('Enregistrer le bilan ✓')}</button></div>`;
   }
 
   function saveDebrief() {
@@ -1545,10 +1547,10 @@
     const tg = FD.targets(P(), dayTypeOn(date));
     const complete = date < D.today() || d.filled === 4;
     return facts([
-      ['📝', 'Repas notés', h(d.filled) + ' / 4', d.filled === 4 ? 'green' : ''],
-      ['🔥', 'Énergie', h(d.t.kcal) + ' kcal', macroColor(d.t.kcal, tg.kcal, complete), 'Cible ' + tg.kcal[0] + '-' + tg.kcal[1] + ' kcal'],
-      ['🍗', 'Protéines', h(Math.round(d.t.p)) + ' g', macroColor(d.t.p, tg.p, complete), 'Cible ' + tg.p[0] + '-' + tg.p[1] + ' g'],
-      ['🍚', 'Glucides', h(Math.round(d.t.c)) + ' g', macroColor(d.t.c, tg.c, complete), 'Cible ' + tg.c[0] + '-' + tg.c[1] + ' g'],
+      ['📝', _t('Repas notés'), h(d.filled) + ' / 4', d.filled === 4 ? 'green' : ''],
+      ['🔥', _t('Énergie'), h(d.t.kcal) + ' kcal', macroColor(d.t.kcal, tg.kcal, complete), _t('Cible ') + tg.kcal[0] + '-' + tg.kcal[1] + ' kcal'],
+      ['🍗', _t('Protéines'), h(Math.round(d.t.p)) + ' g', macroColor(d.t.p, tg.p, complete), _t('Cible ') + tg.p[0] + '-' + tg.p[1] + ' g'],
+      ['🍚', _t('Glucides'), h(Math.round(d.t.c)) + ' g', macroColor(d.t.c, tg.c, complete), _t('Cible ') + tg.c[0] + '-' + tg.c[1] + ' g'],
     ]);
   }
 
@@ -1556,21 +1558,21 @@
     if (!items.length) return '';
     const t = FD.totals(items);
     return `<ul class="fitems">${items.map(i => i.unknown
-      ? `<li class="unk"><span>❓ ${h(i.raw)}</span><span class="small">non reconnu</span></li>`
-      : `<li><span>${i.product ? '🏷️ ' : ''}${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small nowrap">${i.kcal} kcal</span></li>`).join('')}</ul>
+      ? `<li class="unk"><span>❓ ${h(i.raw)}</span><span class="small">${_t('non reconnu')}</span></li>`
+      : `<li><span>${i.product ? '🏷️ ' : ''}${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small nowrap">${i.kcal} ${_t('kcal')}</span></li>`).join('')}</ul>
       ${macroChips(t)}
-      ${items.some(i => i.unknown) ? '<p class="hint">Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.</p>' : ''}
-      ${meal && items.some(i => !i.unknown) ? `<button class="link small" data-action="dish-save" data-meal="${meal}">⭐ Enregistrer ce repas comme plat</button>` : ''}`;
+      ${items.some(i => i.unknown) ? '<p class="hint">' + _t('Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.') + '</p>' : ''}
+      ${meal && items.some(i => !i.unknown) ? `<button class="link small" data-action="dish-save" data-meal="${meal}">⭐ ${_t('Enregistrer ce repas comme plat')}</button>` : ''}`;
   }
 
   function foodTotalHtml(date) {
     const d = foodDay(date);
     const dt = dayTypeOn(date);
     const tg = FD.targets(P(), dt);
-    if (!d.filled) return `<p class="muted small">Note au moins un repas pour voir le total. Tes besoins pour un ${h(dtName(dt))} :</p>${facts([
-      ['🔥', 'Énergie', h(tg.kcal[0] + '-' + tg.kcal[1]) + ' kcal', 'gold'],
-      ['🍗', 'Protéines', h(tg.p[0] + '-' + tg.p[1]) + ' g', 'sky'],
-      ['🍚', 'Glucides', h(tg.c[0] + '-' + tg.c[1]) + ' g', 'sky'],
+    if (!d.filled) return `<p class="muted small">${_t('Note au moins un repas pour voir le total. Tes besoins pour un')} ${h(dtName(dt))} :</p>${facts([
+      ['🔥', _t('Énergie'), h(tg.kcal[0] + '-' + tg.kcal[1]) + ' kcal', 'gold'],
+      ['🍗', _t('Protéines'), h(tg.p[0] + '-' + tg.p[1]) + ' g', 'sky'],
+      ['🍚', _t('Glucides'), h(tg.c[0] + '-' + tg.c[1]) + ' g', 'sky'],
     ])}`;
     const complete = date < D.today() || d.filled === 4;
     const bar = (label, v, r, unit) => {
@@ -1580,34 +1582,34 @@
     };
     const mainMeals = d.meals.filter(m => m.k !== 'snack' && m.filled).map(m => ({ label: m.label, p: m.t.p }));
     const adv = FD.advice(d.t, tg, dt, complete, mainMeals);
-    return `${bar('Énergie', d.t.kcal, tg.kcal, 'kcal')}${bar('Protéines', d.t.p, tg.p, 'g')}${bar('Glucides', d.t.c, tg.c, 'g')}${bar('Lipides', d.t.f, tg.f, 'g')}
-      ${adv.length ? `<h3 class="facts-title">Mes conseils</h3>${tipRows(adv)}` : ''}
-      <p class="hint">Besoins estimés pour un ${h(dtName(dt))}, d’après ton profil.${complete ? '' : ' Bilan complet quand les 4 repas sont notés.'}</p>`;
+    return `${bar(_t('Énergie'), d.t.kcal, tg.kcal, 'kcal')}${bar(_t('Protéines'), d.t.p, tg.p, 'g')}${bar(_t('Glucides'), d.t.c, tg.c, 'g')}${bar(_t('Lipides'), d.t.f, tg.f, 'g')}
+      ${adv.length ? `<h3 class="facts-title">${_t('Mes conseils')}</h3>${tipRows(adv)}` : ''}
+      <p class="hint">${_t('Besoins estimés pour un')} ${h(dtName(dt))}, ${_t('d’après ton profil.')}${complete ? '' : _t(' Bilan complet quand les 4 repas sont notés.')}</p>`;
   }
-  const dtName = dt => ({ match: 'jour de match', veille: 'veille de match', entrainement: 'jour d’entraînement', repos: 'jour de repos' }[dt] || 'jour d’entraînement');
+  const dtName = dt => ({ match: _t('jour de match'), veille: _t('veille de match'), entrainement: _t('jour d’entraînement'), repos: _t('jour de repos') }[dt] || _t('jour d’entraînement'));
 
   function renderFood() {
     const date = ui.foodDate || D.today();
     const m = dayMeals(date);
     const isToday = date >= D.today();
     return `<header class="top row between"><button class="icon" data-action="food-day" data-d="-1">◀</button>
-        <div class="center"><h1>Mes repas</h1><p class="muted small">${h(D.nice(date))}</p></div>
+        <div class="center"><h1>${_t('Mes repas')}</h1><p class="muted small">${h(D.nice(date))}</p></div>
         <button class="icon" data-action="food-day" data-d="1" ${isToday ? 'disabled' : ''}>▶</button></header>
-      <details class="card info small howto"><summary>Comment ça marche ?</summary><ol class="steps">
-        <li><b>Écris ce que tu as mangé</b>, avec une quantité si tu la connais : « 2 œufs », « 150 g de riz ».</li>
-        <li><b>📷 Scanne</b> un produit emballé pour avoir les valeurs exactes de l’étiquette.</li>
-        <li><b>⭐ Gagne du temps</b> : touche un aliment déjà mangé, ou ajoute un de tes plats enregistrés.</li>
-        <li><b>Regarde le total</b> en bas : vert = dans ta cible.</li></ol>
-        <p class="hint">Sans quantité, l’app compte une portion moyenne. Valeurs estimées.</p></details>
+      <details class="card info small howto"><summary>${_t('Comment ça marche ?')}</summary><ol class="steps">
+        <li><b>${_t('Écris ce que tu as mangé')}</b>, ${_t('avec une quantité si tu la connais : « 2 œufs », « 150 g de riz ».')}</li>
+        <li><b>📷 ${_t('Scanne')}</b> ${_t('un produit emballé pour avoir les valeurs exactes de l’étiquette.')}</li>
+        <li><b>⭐ ${_t('Gagne du temps')}</b> : ${_t('touche un aliment déjà mangé, ou ajoute un de tes plats enregistrés.')}</li>
+        <li><b>${_t('Regarde le total')}</b> ${_t('en bas : vert = dans ta cible.')}</li></ol>
+        <p class="hint">${_t('Sans quantité, l’app compte une portion moyenne. Valeurs estimées.')}</p></details>
       ${FD.MEALS.map(([k, label, ex]) => `<div class="card meal"><h2>${label}</h2>
         <textarea data-meal="${k}" rows="2" placeholder="Ex. : ${h(ex)}">${h(m[k] || '')}</textarea>
         ${usualHtml(k, date)}
-        <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 Scanner</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 Chercher</button><button class="btn secondary small" data-action="dish-list" data-meal="${k}">⭐ Plats</button></div>
+        <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 ${_t('Scanner')}</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 ${_t('Chercher')}</button><button class="btn secondary small" data-action="dish-list" data-meal="${k}">⭐ ${_t('Plats')}</button></div>
         <div id="meal-res-${k}">${mealResult(FD.parseMeal(m[k]), k)}</div></div>`).join('')}
-      <div class="card"><h2>Total de la journée</h2><div id="food-total">${foodTotalHtml(date)}</div></div>
-      <details class="card"><summary>Aliments reconnus (${FD.FOODS.length})</summary><p class="small muted">${FD.FOODS.map(f => h(f.name)).join(' · ')}</p>
-        <p class="hint">Unités comprises : g, kg, ml, cl, dl, l, cs (cuillère à soupe), cc (cuillère à café), tranche, bol, verre, tasse, assiette, poignée, portion, pot, part, pièce, carré, boule, dose, canette, bouteille. « petit » et « grand / gros » ajustent la portion.</p></details>
-      <button class="btn secondary" data-action="back">← Retour</button>`;
+      <div class="card"><h2>${_t('Total de la journée')}</h2><div id="food-total">${foodTotalHtml(date)}</div></div>
+      <details class="card"><summary>${_t('Aliments reconnus')} (${FD.FOODS.length})</summary><p class="small muted">${FD.FOODS.map(f => h(f.name)).join(' · ')}</p>
+        <p class="hint">${_t('Unités comprises : g, kg, ml, cl, dl, l, cs (cuillère à soupe), cc (cuillère à café), tranche, bol, verre, tasse, assiette, poignée, portion, pot, part, pièce, carré, boule, dose, canette, bouteille. « petit » et « grand / gros » ajustent la portion.')}</p></details>
+      <button class="btn secondary" data-action="back">← ${_t('Retour')}</button>`;
   }
 
   let foodSaveTimer = null;
@@ -1648,7 +1650,7 @@
   function usualHtml(meal, date) {
     const list = usualFoods(meal, date);
     if (!list.length) return '';
-    return `<div class="usual"><span class="small muted">Déjà mangés :</span>${list.map(o => `<button class="chip" data-action="usual-add" data-meal="${meal}" data-raw="${h(o.raw)}">+ ${h(o.raw)}</button>`).join('')}</div>`;
+    return `<div class="usual"><span class="small muted">${_t('Déjà mangés :')}</span>${list.map(o => `<button class="chip" data-action="usual-add" data-meal="${meal}" data-raw="${h(o.raw)}">+ ${h(o.raw)}</button>`).join('')}</div>`;
   }
   // Ajouter du texte à la fin d'un repas du jour affiché.
   function appendToMeal(meal, text) {
@@ -1688,8 +1690,8 @@
 
   const prodRow = (x, mine) => `<li class="prow"><button class="rowbtn" data-ps="pick" data-code="${h(x.code)}" data-src="${mine ? 'mine' : 'res'}">
       ${x.img ? `<img src="${h(x.img)}" alt="" loading="lazy">` : '<span class="pimg">🏷️</span>'}
-      <span><b>${h(x.name)}</b>${x.brand ? ` <span class="muted">· ${h(x.brand)}</span>` : ''}<br><span class="small muted">${x.kcal} kcal · ${x.p} g prot. pour 100 ${x.unit}</span></span></button>
-      ${mine ? `<button class="icon" data-ps="forget" data-code="${h(x.code)}" aria-label="Oublier ce produit">✕</button>` : ''}</li>`;
+      <span><b>${h(x.name)}</b>${x.brand ? ` <span class="muted">· ${h(x.brand)}</span>` : ''}<br><span class="small muted">${x.kcal} ${_t('kcal')} · ${x.p} ${_t('g prot. pour 100')} ${x.unit}</span></span></button>
+      ${mine ? `<button class="icon" data-ps="forget" data-code="${h(x.code)}" aria-label="${h(_t('Oublier ce produit'))}">✕</button>` : ''}</li>`;
 
   function qtyNow() {
     const x = ps.product, n = Number(String(ps.qty).replace(',', '.')) || 0;
@@ -1700,69 +1702,69 @@
   function drawSheet() {
     if (!ps) return;
     const cur = ps.dish && dishById(ps.dish);
-    const title = { scan: '📷 Scanner un produit', find: '🔍 Chercher un produit', qty: 'Quantité', missing: 'Produit introuvable', loading: 'Recherche…',
-      dishes: '⭐ Mes plats', dish: '🍽️ ' + h(cur ? cur.name : ''), 'dish-edit': ps.draft && ps.draft.id ? 'Modifier le plat' : 'Nouveau plat' }[ps.view];
+    const title = { scan: _t('📷 Scanner un produit'), find: _t('🔍 Chercher un produit'), qty: _t('Quantité'), missing: _t('Produit introuvable'), loading: _t('Recherche…'),
+      dishes: _t('⭐ Mes plats'), dish: '🍽️ ' + h(cur ? cur.name : ''), 'dish-edit': ps.draft && ps.draft.id ? _t('Modifier le plat') : _t('Nouveau plat') }[ps.view];
     const isDish = /^dish/.test(ps.view);
     let body = '';
     if (ps.view === 'dishes') {
       const list = dishes();
       body = list.length ? `<ul class="plist">${list.map(x => `<li class="prow"><button class="rowbtn" data-ps="dish" data-id="${h(x.id)}"><span class="pimg">🍽️</span>
           <span><b>${h(x.name)}</b><br><span class="small muted">${dishLine(x.text)}</span><br><span class="small muted dtext">${h(x.text)}</span></span></button></li>`).join('')}</ul>`
-        : '<p class="small">Enregistre les repas que tu manges souvent (ton petit-déj habituel, ton bowl d’après l’entraînement…) pour les ajouter ensuite d’un seul geste.</p><p class="hint">Astuce : sous un repas déjà noté, appuie sur « ⭐ Enregistrer ce repas comme plat ».</p>';
-      body += `<button class="btn" data-ps="dish-new">＋ Créer un plat</button>`;
+        : '<p class="small">' + _t('Enregistre les repas que tu manges souvent (ton petit-déj habituel, ton bowl d’après l’entraînement…) pour les ajouter ensuite d’un seul geste.') + '</p><p class="hint">' + _t('Astuce : sous un repas déjà noté, appuie sur « ⭐ Enregistrer ce repas comme plat ».') + '</p>';
+      body += `<button class="btn" data-ps="dish-new">${_t('＋ Créer un plat')}</button>`;
     } else if (ps.view === 'dish' && cur) {
       const text = FD.scaleMeal(cur.text, ps.mult);
       body = `<div class="seg">${MULTS.map(v => `<button class="${ps.mult === v ? 'on' : ''}" data-ps="mult" data-v="${v}">×${fmtN(v)}</button>`).join('')}</div>
-        <p class="small muted">${ps.mult === 1 ? 'Portion habituelle.' : ps.mult < 1 ? 'Portion réduite : les quantités sont divisées.' : 'Portion plus grande : les quantités sont multipliées.'}</p>
+        <p class="small muted">${ps.mult === 1 ? _t('Portion habituelle.') : ps.mult < 1 ? _t('Portion réduite : les quantités sont divisées.') : _t('Portion plus grande : les quantités sont multipliées.')}</p>
         ${mealResult(FD.parseMeal(text))}
-        <button class="btn big" data-ps="dish-add">Ajouter au ${h(mealLabel(ps.meal).toLowerCase())}</button>
-        <p class="hint">Les aliments sont copiés dans ton repas : tu peux encore y changer une quantité ou retirer un aliment.</p>
-        <div class="row meal-tools"><button class="btn secondary small" data-ps="dish-edit">✏️ Modifier</button><button class="btn secondary small" data-ps="dish-del">🗑️ Supprimer</button></div>
-        <button class="btn secondary" data-ps="view" data-v="dishes">← Mes plats</button>`;
+        <button class="btn big" data-ps="dish-add">${_t('Ajouter au')} ${h(mealLabel(ps.meal).toLowerCase())}</button>
+        <p class="hint">${_t('Les aliments sont copiés dans ton repas : tu peux encore y changer une quantité ou retirer un aliment.')}</p>
+        <div class="row meal-tools"><button class="btn secondary small" data-ps="dish-edit">✏️ ${_t('Modifier')}</button><button class="btn secondary small" data-ps="dish-del">🗑️ ${_t('Supprimer')}</button></div>
+        <button class="btn secondary" data-ps="view" data-v="dishes">← ${_t('Mes plats')}</button>`;
     } else if (ps.view === 'dish-edit') {
       const d = ps.draft;
-      body = `<label>Nom du plat<input id="ds-name" value="${h(d.name)}" placeholder="Ex. : Bowl poulet riz" maxlength="40" autocomplete="off"></label>
-        <label>Aliments et quantités<textarea id="ds-text" rows="3" placeholder="Ex. : 150 g de poulet, 200 g de riz, 1 cs d’huile, légumes">${h(d.text)}</textarea></label>
+      body = `<label>${_t('Nom du plat')}<input id="ds-name" value="${h(d.name)}" placeholder="${h(_t('Ex. : Bowl poulet riz'))}" maxlength="40" autocomplete="off"></label>
+        <label>${_t('Aliments et quantités')}<textarea id="ds-text" rows="3" placeholder="${h(_t('Ex. : 150 g de poulet, 200 g de riz, 1 cs d’huile, légumes'))}">${h(d.text)}</textarea></label>
         <div id="ds-res">${mealResult(FD.parseMeal(d.text))}</div>
         ${ps.msg ? `<p class="small errmsg">${h(ps.msg)}</p>` : ''}
-        <button class="btn big" data-ps="dish-save">Enregistrer le plat ⭐</button>
-        <button class="btn secondary" data-ps="${d.fromMeal ? 'close' : 'view'}" data-v="${d.id ? 'dish' : 'dishes'}">Annuler</button>`;
+        <button class="btn big" data-ps="dish-save">${_t('Enregistrer le plat ⭐')}</button>
+        <button class="btn secondary" data-ps="${d.fromMeal ? 'close' : 'view'}" data-v="${d.id ? 'dish' : 'dishes'}">${_t('Annuler')}</button>`;
     } else if (ps.view === 'scan') {
       body = `<div class="scanbox"><video id="ps-video" playsinline muted></video><div class="scanframe"></div></div>
-        <p class="small center" id="ps-status">${h(ps.msg || 'Ouverture de la caméra…')}</p>
-        <form class="row" data-ps-form="code"><input id="ps-code" inputmode="numeric" pattern="[0-9]*" placeholder="ou tape les chiffres du code-barres" autocomplete="off"><button class="btn small">OK</button></form>
-        <button class="btn secondary" data-ps="view" data-v="find">🔍 Chercher par nom</button>`;
+        <p class="small center" id="ps-status">${h(ps.msg || _t('Ouverture de la caméra…'))}</p>
+        <form class="row" data-ps-form="code"><input id="ps-code" inputmode="numeric" pattern="[0-9]*" placeholder="${h(_t('ou tape les chiffres du code-barres'))}" autocomplete="off"><button class="btn small">OK</button></form>
+        <button class="btn secondary" data-ps="view" data-v="find">🔍 ${_t('Chercher par nom')}</button>`;
     } else if (ps.view === 'loading') {
-      body = `<p class="center">${h(ps.msg || 'Recherche du produit…')}</p>`;
+      body = `<p class="center">${h(ps.msg || _t('Recherche du produit…'))}</p>`;
     } else if (ps.view === 'missing') {
-      body = `<p>${h(ps.msg)}</p><p class="small muted">Tu peux l’écrire en texte libre dans ton repas, comme d’habitude (par exemple « 1 barre de céréales » ou « 1 yaourt aux fruits »).</p>
-        <button class="btn" data-ps="free">✏️ Écrire en texte libre</button>
-        <button class="btn secondary" data-ps="view" data-v="scan">📷 Scanner un autre produit</button>`;
+      body = `<p>${h(ps.msg)}</p><p class="small muted">${_t('Tu peux l’écrire en texte libre dans ton repas, comme d’habitude (par exemple « 1 barre de céréales » ou « 1 yaourt aux fruits »).')}</p>
+        <button class="btn" data-ps="free">✏️ ${_t('Écrire en texte libre')}</button>
+        <button class="btn secondary" data-ps="view" data-v="scan">📷 ${_t('Scanner un autre produit')}</button>`;
     } else if (ps.view === 'find') {
       const q = FD.norm(ps.q), mine = myProducts().filter(x => !q || FD.norm(x.label).includes(q));
-      body = `<form class="row" data-ps-form="search"><input id="ps-q" type="search" placeholder="Ex. : farmer, skyr migros, rivella" value="${h(ps.q)}" autocomplete="off" enterkeyhint="search"><button class="btn small">Chercher</button></form>
-        ${mine.length ? `<h3>Mes produits</h3><ul class="plist">${mine.slice(0, 12).map(x => prodRow(x, true)).join('')}</ul>` : (Object.keys(state.products || {}).length ? '' : '<p class="hint">Les produits que tu ajoutes sont gardés ici pour la prochaine fois.</p>')}
+      body = `<form class="row" data-ps-form="search"><input id="ps-q" type="search" placeholder="${h(_t('Ex. : farmer, skyr migros, rivella'))}" value="${h(ps.q)}" autocomplete="off" enterkeyhint="search"><button class="btn small">${_t('Chercher')}</button></form>
+        ${mine.length ? `<h3>${_t('Mes produits')}</h3><ul class="plist">${mine.slice(0, 12).map(x => prodRow(x, true)).join('')}</ul>` : (Object.keys(state.products || {}).length ? '' : '<p class="hint">' + _t('Les produits que tu ajoutes sont gardés ici pour la prochaine fois.') + '</p>')}
         ${ps.msg ? `<p class="small">${h(ps.msg)}</p>` : ''}
         ${ps.results ? (ps.results.length ? `<h3>Open Food Facts</h3><ul class="plist">${ps.results.map(x => prodRow(x, false)).join('')}</ul>`
-          : '<p class="small">Aucun produit trouvé avec des valeurs nutritives. Essaie un autre mot (la marque, le nom en allemand) ou écris l’aliment en texte libre.</p>') : ''}
-        <button class="btn secondary" data-ps="view" data-v="scan">📷 Scanner plutôt</button>`;
+          : '<p class="small">' + _t('Aucun produit trouvé avec des valeurs nutritives. Essaie un autre mot (la marque, le nom en allemand) ou écris l’aliment en texte libre.') + '</p>') : ''}
+        <button class="btn secondary" data-ps="view" data-v="scan">📷 ${_t('Scanner plutôt')}</button>`;
     } else if (ps.view === 'qty') {
       const x = ps.product, q = qtyNow(), u = x.unit;
       const steps = ps.mode === 'portion' ? [0.5, 1, 1.5, 2, 3] : [x.serving, 50, 100, 150, 200, x.pack].filter((v, i, a) => v && a.indexOf(v) === i).sort((a, b) => a - b);
       body = `<div class="pcard">${x.img ? `<img src="${h(x.img)}" alt="">` : ''}<div><b>${h(x.name)}</b>${x.brand ? `<br><span class="muted">${h(x.brand)}</span>` : ''}
-          <p class="small">Pour 100 ${u} : ${x.kcal} kcal · ${x.p} g protéines · ${x.c} g glucides · ${x.f} g lipides</p></div></div>
-        ${x.serving ? `<div class="seg"><button class="${ps.mode === 'portion' ? 'on' : ''}" data-ps="mode" data-v="portion">Portions</button><button class="${ps.mode === 'grams' ? 'on' : ''}" data-ps="mode" data-v="grams">${u === 'ml' ? 'Millilitres' : 'Grammes'}</button></div>`
-          : `<p class="hint">Ce produit n’indique pas de portion : donne la quantité en ${u === 'ml' ? 'millilitres' : 'grammes'}.</p>`}
-        <div class="qtyrow"><button class="icon" data-ps="step" data-d="-1" aria-label="Moins">−</button>
-          <input id="ps-qty" inputmode="decimal" value="${h(ps.qty)}" aria-label="Quantité"><span>${ps.mode === 'portion' ? `portion${q.n > 1 ? 's' : ''} de ${x.serving} ${u}` : u}</span>
-          <button class="icon" data-ps="step" data-d="1" aria-label="Plus">+</button></div>
-        <div>${steps.map(v => `<button class="chip ${q.n === v ? 'on' : ''}" data-ps="set" data-v="${v}">${ps.mode === 'portion' ? fmtN(v) : (v === x.pack ? `paquet (${v} ${u})` : `${v} ${u}`)}</button>`).join('')}</div>
-        <p id="ps-sum" class="center"><b>${Math.round(q.grams)} ${u}</b> · ${q.kcal} kcal · ${fmtN(q.p)} g de protéines</p>
-        <button class="btn big" data-ps="add" ${q.grams > 0 ? '' : 'disabled'}>Ajouter au ${h(mealLabel(ps.meal).toLowerCase())}</button>
-        <button class="btn secondary" data-ps="view" data-v="${ps.from || 'scan'}">← Autre produit</button>`;
+          <p class="small">${_t('Pour 100')} ${u} : ${x.kcal} ${_t('kcal')} · ${x.p} ${_t('g protéines')} · ${x.c} ${_t('g glucides')} · ${x.f} ${_t('g lipides')}</p></div></div>
+        ${x.serving ? `<div class="seg"><button class="${ps.mode === 'portion' ? 'on' : ''}" data-ps="mode" data-v="portion">${_t('Portions')}</button><button class="${ps.mode === 'grams' ? 'on' : ''}" data-ps="mode" data-v="grams">${u === 'ml' ? _t('Millilitres') : _t('Grammes')}</button></div>`
+          : `<p class="hint">${_t('Ce produit n’indique pas de portion : donne la quantité en')} ${u === 'ml' ? 'millilitres' : 'grammes'}.</p>`}
+        <div class="qtyrow"><button class="icon" data-ps="step" data-d="-1" aria-label="${h(_t('Moins'))}">−</button>
+          <input id="ps-qty" inputmode="decimal" value="${h(ps.qty)}" aria-label="${h(_t('Quantité'))}"><span>${ps.mode === 'portion' ? `${_t('portion')}${q.n > 1 ? 's' : ''}${_t(' de ')}${x.serving} ${u}` : u}</span>
+          <button class="icon" data-ps="step" data-d="1" aria-label="${h(_t('Plus'))}">+</button></div>
+        <div>${steps.map(v => `<button class="chip ${q.n === v ? 'on' : ''}" data-ps="set" data-v="${v}">${ps.mode === 'portion' ? fmtN(v) : (v === x.pack ? `${_t('paquet')} (${v} ${u})` : `${v} ${u}`)}</button>`).join('')}</div>
+        <p id="ps-sum" class="center"><b>${Math.round(q.grams)} ${u}</b> · ${q.kcal} ${_t('kcal')} · ${fmtN(q.p)} ${_t('g de protéines')}</p>
+        <button class="btn big" data-ps="add" ${q.grams > 0 ? '' : 'disabled'}>${_t('Ajouter au')} ${h(mealLabel(ps.meal).toLowerCase())}</button>
+        <button class="btn secondary" data-ps="view" data-v="${ps.from || 'scan'}">← ${_t('Autre produit')}</button>`;
     }
-    sheet.innerHTML = `<div class="psheet-box"><header class="row between"><h2>${title}</h2><button class="icon" data-ps="close" aria-label="Fermer">✕</button></header>
-      ${body}${isDish ? '' : `<p class="tiny muted">Données produits : <a href="https://ch.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, base libre et collaborative. Vérifie les valeurs sur l’emballage en cas de doute.</p>`}</div>`;
+    sheet.innerHTML = `<div class="psheet-box"><header class="row between"><h2>${title}</h2><button class="icon" data-ps="close" aria-label="${h(_t('Fermer'))}">✕</button></header>
+      ${body}${isDish ? '' : `<p class="tiny muted">${_t('Données produits :')} <a href="https://ch.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, ${_t('base libre et collaborative. Vérifie les valeurs sur l’emballage en cas de doute.')}</p>`}</div>`;
     if (ps.view === 'scan') startCamera();
     if (ps.view === 'dish-edit' && !ps.draft.name) { const i = document.getElementById('ds-name'); if (i) i.focus(); }
     if (ps.view === 'find' && !ps.results && !ps.q) { const i = document.getElementById('ps-q'); if (i && !myProducts().length) i.focus(); }
@@ -1775,12 +1777,12 @@
       const stop = await PR.startScan(video, code => { stopCam = null; findCode(code); });
       if (ps !== view || ps.view !== 'scan') { stop(); return; }
       stopCam = stop;
-      if (status) status.textContent = 'Vise le code-barres, il est lu automatiquement.';
+      if (status) status.textContent = _t('Vise le code-barres, il est lu automatiquement.');
     } catch (e) {
       if (!status || ps !== view) return;
-      status.textContent = e && e.name === 'NotAllowedError' ? 'La caméra est bloquée. Autorise-la dans les réglages du navigateur, ou tape les chiffres du code-barres.'
-        : e && e.name === 'NoCamera' ? 'Pas de caméra disponible ici. Tape les chiffres du code-barres, ou cherche par nom.'
-        : 'Impossible d’ouvrir le lecteur. Tape les chiffres du code-barres, ou cherche par nom.';
+      status.textContent = e && e.name === 'NotAllowedError' ? _t('La caméra est bloquée. Autorise-la dans les réglages du navigateur, ou tape les chiffres du code-barres.')
+        : e && e.name === 'NoCamera' ? _t('Pas de caméra disponible ici. Tape les chiffres du code-barres, ou cherche par nom.')
+        : _t('Impossible d’ouvrir le lecteur. Tape les chiffres du code-barres, ou cherche par nom.');
     }
   }
 
@@ -1789,14 +1791,14 @@
     if (navigator.vibrate) navigator.vibrate(60);
     const known = (state.products || {})[code];
     if (known) { pickProduct(known, 'scan'); return; }
-    go('loading', { msg: `Code ${code} : recherche du produit…` });
+    go('loading', { msg: `${_t('Code')} ${code} : ${_t('recherche du produit…')}` });
     try {
       const r = await PR.lookup(code);
       if (!ps) return;
       if (r.product) pickProduct(r.product, 'scan');
-      else go('missing', { msg: `Ce produit (code ${code}) n’est pas dans Open Food Facts, ou ses valeurs nutritives n’y sont pas encore.` });
+      else go('missing', { msg: `${_t('Ce produit (code')} ${code}) ${_t('n’est pas dans Open Food Facts, ou ses valeurs nutritives n’y sont pas encore.')}` });
     } catch (e) {
-      if (ps) go('missing', { msg: 'Pas de connexion internet : impossible de chercher ce produit pour l’instant.' });
+      if (ps) go('missing', { msg: _t('Pas de connexion internet : impossible de chercher ce produit pour l’instant.') });
     }
   }
 
@@ -1815,9 +1817,9 @@
     const label = prev.label || PR.labelFor(x, taken);
     state.products[x.code] = Object.assign({}, x, { label, uses: (prev.uses || 0) + 1, last: D.today(), lastMode: ps.mode, lastQty: q.n });
     refreshProducts();
-    const line = ps.mode === 'portion' ? `${fmtN(q.n)} portion${q.n > 1 ? 's' : ''} ${label}` : `${Math.round(q.grams)} ${x.unit} ${label}`;
+    const line = ps.mode === 'portion' ? `${fmtN(q.n)} ${_t('portion')}${q.n > 1 ? 's' : ''} ${label}` : `${Math.round(q.grams)} ${x.unit} ${label}`;
     appendToMeal(ps.meal, line); closeProducts(false); render();
-    toast(`${x.name} ajouté`);
+    toast(`${x.name} ${_t('ajouté')}`);
   }
 
   /* ---------- Plats enregistrés ---------- */
@@ -1825,20 +1827,20 @@
   // avec un multiplicateur de portion ; le texte copié dans le repas reste modifiable.
   const dishes = () => (state.dishes || []).slice().sort((a, b) => (b.uses || 0) - (a.uses || 0) || String(b.last || '').localeCompare(String(a.last || '')) || a.name.localeCompare(b.name));
   const dishById = id => (state.dishes || []).find(x => x.id === id);
-  const dishLine = t => { const x = FD.totals(FD.parseMeal(t)); return `${x.kcal} kcal · ${x.p} g prot.`; };
+  const dishLine = t => { const x = FD.totals(FD.parseMeal(t)); return `${x.kcal} ${_t('kcal')} · ${x.p} ${_t('g prot.')}`; };
   const MULTS = [0.5, 1, 1.5, 2];
 
   function saveDish() {
     const d = ps.draft, name = (d.name || '').trim(), text = FD.splitMeal(d.text).join(', ');
-    if (!name) { ps.msg = 'Donne un nom à ton plat.'; drawSheet(); return; }
-    if (!FD.parseMeal(text).some(i => !i.unknown)) { ps.msg = 'Ajoute au moins un aliment reconnu.'; drawSheet(); return; }
+    if (!name) { ps.msg = _t('Donne un nom à ton plat.'); drawSheet(); return; }
+    if (!FD.parseMeal(text).some(i => !i.unknown)) { ps.msg = _t('Ajoute au moins un aliment reconnu.'); drawSheet(); return; }
     state.dishes = state.dishes || [];
     const twin = state.dishes.find(x => x.id !== d.id && FD.key(x.name) === FD.key(name));
-    if (twin) { ps.msg = `Tu as déjà un plat « ${twin.name} ». Choisis un autre nom.`; drawSheet(); return; }
+    if (twin) { ps.msg = `${_t('Tu as déjà un plat «')} ${twin.name} ${_t('». Choisis un autre nom.')}`; drawSheet(); return; }
     const old = d.id && dishById(d.id);
     if (old) Object.assign(old, { name, text });
     else state.dishes.push({ id: 'd' + Date.now().toString(36), name, text, uses: 0, last: '' });
-    save(); toast(`Plat « ${name} » enregistré ⭐`);
+    save(); toast(`${_t('Plat «')} ${name} ${_t('» enregistré ⭐')}`);
     if (ps.draft.fromMeal) { closeProducts(false); render(); } else go('dishes', { draft: null });
   }
 
@@ -1847,7 +1849,7 @@
     appendToMeal(ps.meal, FD.scaleMeal(x.text, ps.mult));
     Object.assign(x, { uses: (x.uses || 0) + 1, last: D.today(), lastMult: ps.mult });
     save(); closeProducts(false); render();
-    toast(`${x.name} ajouté`);
+    toast(`${x.name} ${_t('ajouté')}`);
   }
 
   sheet.addEventListener('click', ev => {
@@ -1862,7 +1864,7 @@
       const x = list.find(o => o.code === b.dataset.code); if (x) pickProduct((state.products || {})[x.code] || x, 'find');
     } else if (a === 'forget') {
       const x = (state.products || {})[b.dataset.code];
-      if (x && confirm(`Oublier « ${x.label} » ? Les repas où il est noté ne le reconnaîtront plus.`)) { delete state.products[x.code]; refreshProducts(); save(); drawSheet(); }
+      if (x && confirm(`${_t('Oublier «')} ${x.label} ${_t('» ? Les repas où il est noté ne le reconnaîtront plus.')}`)) { delete state.products[x.code]; refreshProducts(); save(); drawSheet(); }
     } else if (a === 'mode') {
       if (ps.mode === b.dataset.v) return;
       const g = qtyNow().grams;
@@ -1881,7 +1883,7 @@
     else if (a === 'dish-save') saveDish();
     else if (a === 'dish-del') {
       const x = dishById(ps.dish);
-      if (x && confirm(`Supprimer le plat « ${x.name} » ? Les repas déjà notés ne changent pas.`)) { state.dishes = state.dishes.filter(o => o.id !== x.id); save(); go('dishes', { dish: null }); }
+      if (x && confirm(`${_t('Supprimer le plat «')} ${x.name} ${_t('» ? Les repas déjà notés ne changent pas.')}`)) { state.dishes = state.dishes.filter(o => o.id !== x.id); save(); go('dishes', { dish: null }); }
     }
   });
   sheet.addEventListener('input', ev => {
@@ -1891,7 +1893,7 @@
     else if (ev.target.id === 'ps-qty') {
       ps.qty = ev.target.value;
       const q = qtyNow(), s = document.getElementById('ps-sum'), add = sheet.querySelector('[data-ps="add"]');
-      if (s) s.innerHTML = `<b>${Math.round(q.grams)} ${ps.product.unit}</b> · ${q.kcal} kcal · ${fmtN(q.p)} g de protéines`;
+      if (s) s.innerHTML = `<b>${Math.round(q.grams)} ${ps.product.unit}</b> · ${q.kcal} ${_t('kcal')} · ${fmtN(q.p)} ${_t('g de protéines')}`;
       if (add) add.disabled = !(q.grams > 0);
     } else if (ev.target.id === 'ps-q') {
       ps.q = ev.target.value;
@@ -1904,14 +1906,14 @@
     const f = ev.target.dataset.psForm;
     if (f === 'code') {
       const code = (document.getElementById('ps-code').value || '').replace(/\D/g, '');
-      if (!PR.validCode(code)) { const s = document.getElementById('ps-status'); if (s) s.textContent = 'Ce code ne semble pas valide : vérifie les chiffres (8 ou 13 en général).'; return; }
+      if (!PR.validCode(code)) { const s = document.getElementById('ps-status'); if (s) s.textContent = _t('Ce code ne semble pas valide : vérifie les chiffres (8 ou 13 en général).'); return; }
       camOff(); findCode(code);
     } else if (f === 'search') {
       const q = (document.getElementById('ps-q').value || '').trim(); ps.q = q;
       if (q.length < 2) return;
-      go('loading', { msg: `Recherche de « ${q} »…` });
+      go('loading', { msg: `${_t('Recherche de «')} ${q} »…` });
       try { const res = await PR.search(q); if (ps) go('find', { results: res, q }); }
-      catch (e) { if (ps) go('find', { results: null, q, msg: 'Pas de connexion internet, ou le service est très sollicité : réessaie dans un moment.' }); }
+      catch (e) { if (ps) go('find', { results: null, q, msg: _t('Pas de connexion internet, ou le service est très sollicité : réessaie dans un moment.') }); }
     }
   });
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && ps) closeProducts(false); });
@@ -1952,62 +1954,62 @@
     const recent = state.logs.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
     const tl = RC.trainingLoad(state, today);
     const maxW = Math.max(1, ...tl.weeks.map(w => w.load));
-    const tlTxt = tl.ratio == null ? 'Le rapport charge récente / charge habituelle s’affiche après 3 semaines de bilans.'
-      : `Charge des 7 derniers jours : ${tl.ratio.toFixed(2).replace('.', ',')} × ta charge habituelle. ` + { pic: 'Hausse trop rapide : les séances perso sont allégées.', hausse: 'Hausse marquée : surveille ta fatigue et tes douleurs.', baisse: 'Charge en baisse : normal en semaine allégée ou de reprise.', ok: 'Progression maîtrisée.' }[tl.level];
+    const tlTxt = tl.ratio == null ? _t('Le rapport charge récente / charge habituelle s’affiche après 3 semaines de bilans.')
+      : `${_t('Charge des 7 derniers jours :')} ${tl.ratio.toFixed(2).replace('.', ',')} ${_t('× ta charge habituelle.')} ` + { pic: _t('Hausse trop rapide : les séances perso sont allégées.'), hausse: _t('Hausse marquée : surveille ta fatigue et tes douleurs.'), baisse: _t('Charge en baisse : normal en semaine allégée ou de reprise.'), ok: _t('Progression maîtrisée.') }[tl.level];
     const feelIcon = f => (FEELS.find(x => x[0] === Number(f)) || [])[1] || '';
-    const painTxt = l => { const n = (l.pains || []).length + Object.values(l.pain || {}).filter(v => v >= 4).length; return n ? ' · douleur' + (n > 1 ? 's' : '') : ''; };
-    return `${progTabs()}<header class="top"><h1>Suivi</h1></header>
-      <div class="card"><h2>📅 Assiduité (4 semaines)</h2>${weeks.length ? facts(weeks.map(w => ['🗓️', 'Sem. du ' + D.parse(w.mon).getDate() + '/' + (D.parse(w.mon).getMonth() + 1), h(w.done) + ' / ' + h(w.planned), !w.planned ? '' : w.done >= w.planned ? 'green' : w.done >= w.planned / 2 ? 'gold' : 'red', 'séances faites']))  : '<p class="muted small">Disponible après ta première semaine.</p>'}</div>
-      <div class="card"><h2>📊 Charge d’entraînement</h2>
+    const painTxt = l => { const n = (l.pains || []).length + Object.values(l.pain || {}).filter(v => v >= 4).length; return n ? _t(' · douleur') + (n > 1 ? 's' : '') : ''; };
+    return `${progTabs()}<header class="top"><h1>${_t('Suivi')}</h1></header>
+      <div class="card"><h2>📅 ${_t('Assiduité (4 semaines)')}</h2>${weeks.length ? facts(weeks.map(w => ['🗓️', _t('Sem. du ') + D.parse(w.mon).getDate() + '/' + (D.parse(w.mon).getMonth() + 1), h(w.done) + ' / ' + h(w.planned), !w.planned ? '' : w.done >= w.planned ? 'green' : w.done >= w.planned / 2 ? 'gold' : 'red', _t('séances faites')]))  : '<p class="muted small">' + _t('Disponible après ta première semaine.') + '</p>'}</div>
+      <div class="card"><h2>📊 ${_t('Charge d’entraînement')}</h2>
         <div class="bars wk">${tl.weeks.map(w => `<div class="bar"><div class="ok" style="height:${Math.round(100 * w.load / maxW)}%"></div><span>${w.load}</span></div>`).join('')}</div>
-        ${tl.ratio == null ? `<p class="muted small">${tlTxt}</p>` : facts([['⚖️', '7 derniers jours', h(tl.ratio.toFixed(2).replace('.', ',')) + ' ×', { pic: 'red', hausse: 'gold', baisse: 'sky', ok: 'green' }[tl.level], { pic: 'Hausse trop rapide : séances perso allégées', hausse: 'Hausse marquée : surveille ta fatigue', baisse: 'En baisse : normal en semaine allégée', ok: 'Progression maîtrisée' }[tl.level]]])}
-        <details class="hint"><summary>Comment c’est calculé ?</summary>Charge = effort ressenti (1-10) × durée en minutes, pour les séances perso, les entraînements d’équipe et les matchs. Le chiffre compare ta semaine à ta charge habituelle. Une hausse de plus de 50 % en une semaine augmente le risque de blessure.</details></div>
-      <div class="card"><h2>🏋️ Charges maximales estimées</h2>${facts([['🦵', 'Squat', 'squat'], ['💪', 'Développé couché', 'bench'], ['🏋️', 'Soulevé de terre', 'deadlift']].map(([i, l, k]) => { const v = RC.currentMax(state, k); return [i, l, v ? h(v) + ' kg' : '—', 'sky']; }))}
-        <p class="hint">Estimées à partir de tes séries des 6 dernières semaines (formule d'Epley) et de l'effort ressenti.</p></div>
-      <div class="card"><h2>⏱️ Tests physiques</h2>
+        ${tl.ratio == null ? `<p class="muted small">${tlTxt}</p>` : facts([['⚖️', _t('7 derniers jours'), h(tl.ratio.toFixed(2).replace('.', ',')) + ' ×', { pic: 'red', hausse: 'gold', baisse: 'sky', ok: 'green' }[tl.level], { pic: _t('Hausse trop rapide : séances perso allégées'), hausse: _t('Hausse marquée : surveille ta fatigue'), baisse: _t('En baisse : normal en semaine allégée'), ok: _t('Progression maîtrisée') }[tl.level]]])}
+        <details class="hint"><summary>${_t('Comment c’est calculé ?')}</summary>${_t('Charge = effort ressenti (1-10) × durée en minutes, pour les séances perso, les entraînements d’équipe et les matchs. Le chiffre compare ta semaine à ta charge habituelle. Une hausse de plus de 50 % en une semaine augmente le risque de blessure.')}</details></div>
+      <div class="card"><h2>🏋️ ${_t('Charges maximales estimées')}</h2>${facts([['🦵', _t('Squat'), 'squat'], ['💪', _t('Développé couché'), 'bench'], ['🏋️', _t('Soulevé de terre'), 'deadlift']].map(([i, l, k]) => { const v = RC.currentMax(state, k); return [i, l, v ? h(v) + ' kg' : '—', 'sky']; }))}
+        <p class="hint">${_t('Estimées à partir de tes séries des 6 dernières semaines (formule d\'Epley) et de l\'effort ressenti.')}</p></div>
+      <div class="card"><h2>⏱️ ${_t('Tests physiques')}</h2>
         <div class="row"><select id="t-test">${RC.TESTS.map(t => opt(t.id, t.label + ' (' + t.unit + ')')).join('')}</select></div>
-        <div class="row"><input id="t-val" type="number" step="0.01" inputmode="decimal" placeholder="Résultat"><input id="t-date" type="date" value="${today}"></div>
+        <div class="row"><input id="t-val" type="number" step="0.01" inputmode="decimal" placeholder="${h(_t('Résultat'))}"><input id="t-date" type="date" value="${today}"></div>
         <p class="hint" id="t-proto">${h(RC.TESTS[0].protocol)}</p>
-        <button class="btn secondary" data-action="add-test">Ajouter le résultat</button>
-        <ul class="list">${tests || '<li class="muted">Aucun test enregistré. Conseil : tests au début de la préparation, à la fin du bloc de force et avant la reprise des matchs.</li>'}</ul></div>
-      <div class="card"><h2>🕘 Dernières séances</h2><ul class="list">${recent.map(l => `<li><span>${h(sessLabel(l.type))} ${feelIcon(l.feel)}<br><span class="small muted">${h(D.nice(l.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${l.rpe ? ' · effort ' + l.rpe + '/10' : ''}${l.minutes ? ' · ' + l.minutes + ' min' : ''}${painTxt(l)}</span>${l.note ? `<br><span class="small">« ${h(l.note)} »</span>` : ''}</span><button class="btn small secondary" data-action="${isTeamLog(l.type) ? 'open-debrief' : 'open-session'}" data-date="${l.date}" data-type="${l.type}">Voir</button></li>`).join('') || '<li class="muted">Aucune séance enregistrée.</li>'}</ul></div>`;
+        <button class="btn secondary" data-action="add-test">${_t('Ajouter le résultat')}</button>
+        <ul class="list">${tests || '<li class="muted">' + _t('Aucun test enregistré. Conseil : tests au début de la préparation, à la fin du bloc de force et avant la reprise des matchs.') + '</li>'}</ul></div>
+      <div class="card"><h2>🕘 ${_t('Dernières séances')}</h2><ul class="list">${recent.map(l => `<li><span>${h(sessLabel(l.type))} ${feelIcon(l.feel)}<br><span class="small muted">${h(D.nice(l.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${l.rpe ? _t(' · effort ') + l.rpe + '/10' : ''}${l.minutes ? ' · ' + l.minutes + ' min' : ''}${painTxt(l)}</span>${l.note ? `<br><span class="small">« ${h(l.note)} »</span>` : ''}</span><button class="btn small secondary" data-action="${isTeamLog(l.type) ? 'open-debrief' : 'open-session'}" data-date="${l.date}" data-type="${l.type}">${_t('Voir')}</button></li>`).join('') || '<li class="muted">' + _t('Aucune séance enregistrée.') + '</li>'}</ul></div>`;
   }
 
   // Bandeau : photo du sport du joueur (js/photos.js). Sans réseau ni cache : simple dégradé aux couleurs du club.
   function bannerPhoto() {
     const ph = RC.sportPhoto(P().sport);
     return `<div class="banner-bg"><img src="${h(ph.src)}" alt="${h(ph.alt)}" onerror="this.closest('.banner').querySelector('.credit').remove(); this.remove()"></div>
-      <a class="credit" href="${h(ph.page)}" target="_blank" rel="noopener">Photo : ${h(ph.author)} / Unsplash</a>`;
+      <a class="credit" href="${h(ph.page)}" target="_blank" rel="noopener">${_t('Photo :')} ${h(ph.author)} / Unsplash</a>`;
   }
 
   /* ================= PROFIL ================= */
   function renderProfile() {
     const p = P();
-    const sec = (title, step, body) => `<div class="card"><div class="row between"><h2>${title}</h2><button class="link" data-action="edit-step" data-step="${step}">Modifier</button></div>${body}</div>`;
+    const sec = (title, step, body) => `<div class="card"><div class="row between"><h2>${title}</h2><button class="link" data-action="edit-step" data-step="${step}">${_t('Modifier')}</button></div>${body}</div>`;
     const sl = RC.sleepAdvice(p);
     const n = RC.nutritionAdvice(p, 'entrainement');
     return `<header class="top">${settingsButton()}<h1>${t('Profil')}</h1></header>
-      ${sec('Identité & mensurations', 1, identityFacts())}
-      ${sec('Rugby', 3, sportFacts())}
-      ${sec('Semaine type', 7, weekFacts())}
+      ${sec(_t('Identité & mensurations'), 1, identityFacts())}
+      ${sec(_t('Rugby'), 3, sportFacts())}
+      ${sec(_t('Semaine type'), 7, weekFacts())}
       ${modeCard()}
-      ${sec('Calendrier', 8, `<ul class="list">${p.matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map(m => `<li class="${m.date < D.today() ? 'muted' : ''}"><span>${h(D.nice(m.date, { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${h(matchLabel(m))}</span></li>`).join('') || '<li class="muted">Aucun match</li>'}</ul>`)}
+      ${sec(_t('Calendrier'), 8, `<ul class="list">${p.matches.slice().sort((a, b) => a.date.localeCompare(b.date)).map(m => `<li class="${m.date < D.today() ? 'muted' : ''}"><span>${h(D.nice(m.date, { day: 'numeric', month: 'short', year: 'numeric' }))}</span><span>${h(matchLabel(m))}</span></li>`).join('') || '<li class="muted">' + _t('Aucun match') + '</li>'}</ul>`)}
       ${teamCard()}
-      ${sec('Programme importé', 'program', programSummary())}
-      ${`<div class="card"><div class="row between"><h2>Blessures</h2><button class="link" data-action="tab" data-tab="health">Gérer dans Santé</button></div>`}${`<ul class="list">${p.injuries.map(i => `<li><span>${h(RC.injLabel(i))}<br><span class="small muted">${h(RC.STAGE[i.stage].label)} · douleur ${h(i.pain)}/10${i.active === false ? ' · guérie' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul></div>`}
-      ${sec('Sommeil', 'recovery', `<ul class="tips">${sl.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
-      ${sec('Alimentation', 'recovery', facts([
-        ['📋', 'Bonnes habitudes', h(n.score) + ' / ' + RC.NUTRI_Q.length, n.score >= RC.NUTRI_Q.length - 1 ? 'green' : n.score >= RC.NUTRI_Q.length / 2 ? 'gold' : 'red'],
-        ['🍗', 'Protéines', h(n.protG[0] + '-' + n.protG[1]) + ' g / jour', 'sky'],
+      ${sec(_t('Programme importé'), 'program', programSummary())}
+      ${`<div class="card"><div class="row between"><h2>${_t('Blessures')}</h2><button class="link" data-action="tab" data-tab="health">${_t('Gérer dans Santé')}</button></div>`}${`<ul class="list">${p.injuries.map(i => `<li><span>${h(RC.injLabel(i))}<br><span class="small muted">${h(RC.STAGE[i.stage].label)} · ${_t('douleur')} ${h(i.pain)}/10${i.active === false ? _t(' · guérie') : ''}</span></span></li>`).join('') || '<li class="muted">' + _t('Aucune') + '</li>'}</ul></div>`}
+      ${sec(_t('Sommeil'), 'recovery', `<ul class="tips">${sl.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
+      ${sec(_t('Alimentation'), 'recovery', facts([
+        ['📋', _t('Bonnes habitudes'), h(n.score) + ' / ' + RC.NUTRI_Q.length, n.score >= RC.NUTRI_Q.length - 1 ? 'green' : n.score >= RC.NUTRI_Q.length / 2 ? 'gold' : 'red'],
+        ['🍗', _t('Protéines'), h(n.protG[0] + '-' + n.protG[1]) + _t(' g / jour'), 'sky'],
       ]) + (n.items.length ? tipRows(n.items) : ''))}
-      ${sec('Expérience & charges', 5, maxesFacts())}
-      <div class="card"><h2>Bibliothèque d'exercices</h2><button class="btn secondary" data-action="library">Ouvrir la bibliothèque (${RC.EXOS.length} exercices)</button></div>
-      <div class="card small"><h2>Références</h2><ul class="tips">
-        <li><a href="https://passport.world.rugby/conditioning-for-rugby/advanced-conditioning-for-rugby-pre-level-2/programme-management-and-player-monitoring/in-season-maintenance/" target="_blank" rel="noopener">World Rugby – maintien en saison</a></li>
-        <li><a href="https://pubmed.ncbi.nlm.nih.gov/34637371/" target="_blank" rel="noopener">Ischio-jambiers en rugby à XV : revue systématique</a></li>
-        <li><a href="https://www.orthopt.org/uploads/content_files/files/Rotator_Cuff_CPG.pdf" target="_blank" rel="noopener">Tendinopathie de la coiffe des rotateurs – recommandations cliniques (JOSPT)</a></li>
+      ${sec(_t('Expérience & charges'), 5, maxesFacts())}
+      <div class="card"><h2>${_t('Bibliothèque d\'exercices')}</h2><button class="btn secondary" data-action="library">${_t('Ouvrir la bibliothèque')} (${RC.EXOS.length} ${_t('exercices')})</button></div>
+      <div class="card small"><h2>${_t('Références')}</h2><ul class="tips">
+        <li><a href="https://passport.world.rugby/conditioning-for-rugby/advanced-conditioning-for-rugby-pre-level-2/programme-management-and-player-monitoring/in-season-maintenance/" target="_blank" rel="noopener">${_t('World Rugby – maintien en saison')}</a></li>
+        <li><a href="https://pubmed.ncbi.nlm.nih.gov/34637371/" target="_blank" rel="noopener">${_t('Ischio-jambiers en rugby à XV : revue systématique')}</a></li>
+        <li><a href="https://www.orthopt.org/uploads/content_files/files/Rotator_Cuff_CPG.pdf" target="_blank" rel="noopener">${_t('Tendinopathie de la coiffe des rotateurs – recommandations cliniques (JOSPT)')}</a></li>
         <li><a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">${t('Photos d’exercices : Free Exercise DB (domaine public)')}</a></li>
-        </ul><p class="hint">Conseils de préparation physique uniquement. Ne remplace pas un avis médical.</p></div>`;
+        </ul><p class="hint">${_t('Conseils de préparation physique uniquement. Ne remplace pas un avis médical.')}</p></div>`;
   }
 
   /* ================= PARAMÈTRES, AIDE, AVIS (js/settings.js) ================= */
@@ -2027,16 +2029,16 @@
   });
 
   function renderLibrary() {
-    const cats = [['all', 'Tous'], ['puissance', 'Puissance'], ['force_bas', 'Force bas'], ['pousse', 'Poussée'], ['tire', 'Tirage'], ['prevention', 'Prévention'], ['epaule', 'Épaule'], ['cou', 'Cou'], ['gainage', 'Gainage'], ['vitesse', 'Vitesse'], ['conditionnement', 'Conditionnement'], ['reeducation', 'Rééducation'], ['recuperation', 'Récupération']];
+    const cats = [['all', _t('Tous')], ['puissance', _t('Puissance')], ['force_bas', _t('Force bas')], ['pousse', _t('Poussée')], ['tire', _t('Tirage')], ['prevention', _t('Prévention')], ['epaule', _t('Épaule')], ['cou', _t('Cou')], ['gainage', _t('Gainage')], ['vitesse', _t('Vitesse')], ['conditionnement', _t('Conditionnement')], ['reeducation', _t('Rééducation')], ['recuperation', _t('Récupération')]];
     const list = RC.EXOS.filter(e => ui.libCat === 'all' || e.cat === ui.libCat);
     const allow = RC.allowedLoads(P());
-    return `<header class="top"><button class="link" data-action="tab" data-tab="profile">← Profil</button><h1>Bibliothèque</h1></header>
+    return `<header class="top"><button class="link" data-action="tab" data-tab="profile">← ${_t('Profil')}</button><h1>${_t('Bibliothèque')}</h1></header>
       <div class="chips">${cats.map(([k, l]) => `<button class="chip ${ui.libCat === k ? 'on' : ''}" data-action="libcat" data-c="${k}">${l}</button>`).join('')}</div>
       ${list.map(e => {
         const blocked = Object.keys(e.load).some(k => e.load[k] > allow[k]);
-        return `<details class="card lib-exo"><summary>${exoThumb(e)}<span><b>${h(e.name)}</b> ${blocked ? '<span class="badge red">déconseillé actuellement</span>' : ''}</span></summary>
+        return `<details class="card lib-exo"><summary>${exoThumb(e)}<span><b>${h(e.name)}</b> ${blocked ? '<span class="badge red">' + _t('déconseillé actuellement') + '</span>' : ''}</span></summary>
           ${exoPhotos(e)}<p>${h(e.desc)}</p><ul>${e.cues.map(c => `<li>${h(c)}</li>`).join('')}</ul><p class="safety">🛡️ ${h(e.safety)}</p>
-          ${e.video ? `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.video)}" target="_blank" rel="noopener">▶ Vidéos de démonstration</a>` : ''}</details>`;
+          ${e.video ? `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.video)}" target="_blank" rel="noopener">▶ ${_t('Vidéos de démonstration')}</a>` : ''}</details>`;
       }).join('')}`;
   }
 
@@ -2048,14 +2050,14 @@
     const coachOk = canCloud();
     return `<section class="rolepage">
       <h1 class="logo">${APP_NAME}</h1>
-      <h2>Comment vas-tu utiliser l’app ?</h2>
-      <button class="rolecard" data-action="set-role" data-role="player"><span class="ri">🏉</span><span><b>Je m’entraîne</b>
-        <span class="small">Joueur ou joueuse : programme adapté à ton poste, ta saison et tes blessures. Tu peux rejoindre l’équipe de ton préparateur physique.</span></span></button>
-      <button class="rolecard" data-action="set-role" data-role="coach" ${coachOk ? '' : 'disabled'}><span class="ri">📋</span><span><b>Je suis préparateur physique</b>
-        <span class="small">Partage tes programmes et documents avec l’équipe, suis la progression des joueurs qui l’acceptent et donne-leur des conseils.</span></span></button>
-      ${coachOk ? '' : '<p class="hint">Le mode préparateur physique demande un compte (connexion).</p>'}
-      <p class="hint center">Tu pourras changer plus tard dans le Profil.</p>
-      <p class="center"><button class="link" data-action="role-back">← Retour</button></p></section>`;
+      <h2>${_t('Comment vas-tu utiliser l’app ?')}</h2>
+      <button class="rolecard" data-action="set-role" data-role="player"><span class="ri">🏉</span><span><b>${_t('Je m’entraîne')}</b>
+        <span class="small">${_t('Joueur ou joueuse : programme adapté à ton poste, ta saison et tes blessures. Tu peux rejoindre l’équipe de ton préparateur physique.')}</span></span></button>
+      <button class="rolecard" data-action="set-role" data-role="coach" ${coachOk ? '' : 'disabled'}><span class="ri">📋</span><span><b>${_t('Je suis préparateur physique')}</b>
+        <span class="small">${_t('Partage tes programmes et documents avec l’équipe, suis la progression des joueurs qui l’acceptent et donne-leur des conseils.')}</span></span></button>
+      ${coachOk ? '' : '<p class="hint">' + _t('Le mode préparateur physique demande un compte (connexion).') + '</p>'}
+      <p class="hint center">${_t('Tu pourras changer plus tard dans le Profil.')}</p>
+      <p class="center"><button class="link" data-action="role-back">← ${_t('Retour')}</button></p></section>`;
   }
 
   function setRole(r) {
@@ -2102,7 +2104,7 @@
       }
       const t = m.teams || {};
       const was = state.team ? state.team.share : null;
-      state.team = { id: m.team_id, name: t.name || 'Équipe', club: t.club || '', coachName: t.coach_name || '', share: !!m.share_progress };
+      state.team = { id: m.team_id, name: t.name || _t('Équipe'), club: t.club || '', coachName: t.coach_name || '', share: !!m.share_progress };
       if (was !== state.team.share) state.teamSentSig = null;
       if (P().name && m.display_name !== P().name) CL.team.updateMembership(m.team_id, { display_name: P().name }).catch(() => {});
       const [docs, notes] = await Promise.all([CL.team.docs(m.team_id), CL.team.myNotes()]);
@@ -2124,24 +2126,24 @@
   async function joinTeam() {
     const inp = document.getElementById('team-code');
     const code = (inp && inp.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 6) return toast('Le code d’équipe a 6 caractères.');
-    if (state.team && !confirm('Quitter « ' + state.team.name + ' » pour rejoindre la nouvelle équipe ?')) return;
+    if (code.length !== 6) return toast(_t('Le code d’équipe a 6 caractères.'));
+    if (state.team && !confirm(_t('Quitter « ') + state.team.name + _t(' » pour rejoindre la nouvelle équipe ?'))) return;
     try {
       if (state.team) await CL.team.leave(state.team.id);
       const t = await CL.team.join(code, P().name || '');
       state.team = { id: t.id, name: t.name, club: t.club || '', coachName: t.coach_name || '', share: false };
       state.teamSentSig = null; save();
-      toast('Bienvenue dans l’équipe ' + t.name + ' ✓');
+      toast(_t('Bienvenue dans l’équipe ') + t.name + ' ✓');
       await refreshTeam();
     } catch (e) { toast(CL.message(e)); }
     render();
   }
 
   async function leaveTeam() {
-    if (!state.team || !confirm('Quitter l’équipe « ' + state.team.name + ' » ? Ton préparateur ne verra plus ton suivi. Le programme d’équipe que tu suis est gardé.')) return;
+    if (!state.team || !confirm(_t('Quitter l’équipe « ') + state.team.name + _t(' » ? Ton préparateur ne verra plus ton suivi. Le programme d’équipe que tu suis est gardé.'))) return;
     try { await CL.team.leave(state.team.id); } catch (e) { return toast(CL.message(e)); }
     state.team = null; state.teamSentSig = null; teamCache = { docs: [], notes: [] }; storeTeamCache();
-    save(); render(); toast('Tu as quitté l’équipe.');
+    save(); render(); toast(_t('Tu as quitté l’équipe.'));
   }
 
   async function setTeamShare(on) {
@@ -2149,8 +2151,8 @@
     try {
       await CL.team.updateMembership(state.team.id, { share_progress: on, share_at: on ? new Date().toISOString() : null });
       state.team.share = on; state.teamSentSig = null; save();
-      if (on) { await pushProgress(); toast('Ton préparateur peut voir ta progression ✓'); }
-      else toast('Suivi arrêté : ton préparateur ne voit plus ta progression.');
+      if (on) { await pushProgress(); toast(_t('Ton préparateur peut voir ta progression ✓')); }
+      else toast(_t('Suivi arrêté : ton préparateur ne voit plus ta progression.'));
     } catch (e) { toast(CL.message(e)); }
     render();
   }
@@ -2159,24 +2161,24 @@
   function followProgram(doc) {
     const p = P(), pr = p.program;
     const r = RC.parseProgram(doc.body || '', doc.program_kind || 'text');
-    if (!r.sessions.length) return toast('Ce programme ne contient pas de séance lisible. Préviens ton préparateur.');
+    if (!r.sessions.length) return toast(_t('Ce programme ne contient pas de séance lisible. Préviens ton préparateur.'));
     if (!(pr.source && pr.source.docId) && pr.has && pr.sessions.length) {
-      if (!confirm('Tu suis déjà ton propre programme. Le remplacer par celui de ton préparateur ? (Ton programme est gardé : tu pourras y revenir.)')) return;
+      if (!confirm(_t('Tu suis déjà ton propre programme. Le remplacer par celui de ton préparateur ? (Ton programme est gardé : tu pourras y revenir.)'))) return;
       p.programBackup = JSON.parse(JSON.stringify(pr));
     }
     p.program = Object.assign({}, pr, {
       has: true, active: true, text: doc.body, kind: doc.program_kind || 'text', sessions: r.sessions, weeks: r.weeks,
       startDate: doc.start_date || D.today(), source: { teamId: doc.team_id, docId: doc.id, title: doc.title, updatedAt: doc.updated_at },
     });
-    save(); render(); toast('Programme suivi ✓ L’app l’adapte à ton poste, tes blessures et tes matchs.');
+    save(); render(); toast(_t('Programme suivi ✓ L’app l’adapte à ton poste, tes blessures et tes matchs.'));
   }
 
   function unfollowProgram() {
     const p = P();
-    if (!confirm('Arrêter de suivre le programme de ton préparateur ?')) return;
+    if (!confirm(_t('Arrêter de suivre le programme de ton préparateur ?'))) return;
     if (p.programBackup) { p.program = p.programBackup; delete p.programBackup; }
     else p.program = Object.assign({}, p.program, { has: false, active: false, sessions: [], text: '', source: null });
-    save(); render(); toast(p.program.active ? 'Retour à ton programme.' : 'Retour au programme créé par l’app.');
+    save(); render(); toast(p.program.active ? _t('Retour à ton programme.') : _t('Retour au programme créé par l’app.'));
   }
 
   // Le préparateur a modifié le programme suivi : mise à jour automatique.
@@ -2189,7 +2191,7 @@
     if (!r.sessions.length) return;
     Object.assign(pr, { text: doc.body, kind: doc.program_kind || 'text', sessions: r.sessions, weeks: r.weeks, startDate: doc.start_date || pr.startDate });
     pr.source = Object.assign({}, src, { title: doc.title, updatedAt: doc.updated_at });
-    ui.flash = (ui.flash || []).concat(['📋 Ton préparateur a mis à jour le programme « ' + h(doc.title) + ' ». Tes séances sont recalculées.']);
+    ui.flash = (ui.flash || []).concat([_t('📋 Ton préparateur a mis à jour le programme « ') + h(doc.title) + _t(' ». Tes séances sont recalculées.')]);
   }
 
   async function openTeamFile(path, name) {
@@ -2211,29 +2213,29 @@
     storeTeamCache(); render();
   }
 
-  const fmtDateTime = iso => new Date(iso).toLocaleDateString(RC.i18n.locale(), { day: 'numeric', month: 'short' }) + ' à ' + new Date(iso).toLocaleTimeString(RC.i18n.locale(), { hour: '2-digit', minute: '2-digit' });
-  const audienceLabel = a => ({ all: 'Toute l’équipe', avants: 'Avants', 'trois-quarts': 'Trois-quarts' }[a] || 'Toute l’équipe');
+  const fmtDateTime = iso => new Date(iso).toLocaleDateString(RC.i18n.locale(), { day: 'numeric', month: 'short' }) + _t(' à ') + new Date(iso).toLocaleTimeString(RC.i18n.locale(), { hour: '2-digit', minute: '2-digit' });
+  const audienceLabel = a => ({ all: _t('Toute l’équipe'), avants: _t('Avants'), 'trois-quarts': _t('Trois-quarts') }[a] || _t('Toute l’équipe'));
 
   function teamJoinForm() {
-    return `<label>Code de l’équipe (6 caractères)<input id="team-code" autocapitalize="characters" autocomplete="off" maxlength="8" placeholder="ex. K7RM2P" style="text-transform:uppercase;letter-spacing:.15em"></label>
-      <button class="btn" data-action="team-join">Rejoindre l’équipe</button>
-      <p class="hint">Ton préparateur physique te donne ce code. En rejoignant, il voit ton prénom dans la liste de l’équipe. Il ne voit ta progression que si tu l’acceptes.</p>`;
+    return `<label>${_t('Code de l’équipe (6 caractères)')}<input id="team-code" autocapitalize="characters" autocomplete="off" maxlength="8" placeholder="${h(_t('ex. K7RM2P'))}" style="text-transform:uppercase;letter-spacing:.15em"></label>
+      <button class="btn" data-action="team-join">${_t('Rejoindre l’équipe')}</button>
+      <p class="hint">${_t('Ton préparateur physique te donne ce code. En rejoignant, il voit ton prénom dans la liste de l’équipe. Il ne voit ta progression que si tu l’acceptes.')}</p>`;
   }
 
   function teamShareBlock() {
-    return `<label class="inline check-line"><input type="checkbox" id="team-share" ${chk(state.team.share)}><span>Mon préparateur physique peut voir ma progression et me donner des conseils</span></label>
-      <details class="hint"><summary>Ce qu’il voit</summary><p><b>Partagé</b> : prénom, postes, niveau, âge, poids ; forme du jour (score) ; séances des 6 dernières semaines (type, effort, durée, ressenti, douleur maximale et zone) ; en mode exigeant, séances reportées, annulées (avec la raison) ou remplacées ; charge d’entraînement ; assiduité ; charges maximales estimées ; tests ; blessures et zones ménagées (zone, stade, douleur) ; programme suivi ; prochain match.</p>
-        <p><b>Jamais partagé</b> : e-mail, commentaires, repas, suivi du cycle, grossesse, détail du sommeil, fichiers joints.</p>
-        <p>Tu peux décocher à tout moment : le suivi partagé est effacé tout de suite.</p></details>`;
+    return `<label class="inline check-line"><input type="checkbox" id="team-share" ${chk(state.team.share)}><span>${_t('Mon préparateur physique peut voir ma progression et me donner des conseils')}</span></label>
+      <details class="hint"><summary>${_t('Ce qu’il voit')}</summary><p><b>${_t('Partagé')}</b> : ${_t('prénom, postes, niveau, âge, poids ; forme du jour (score) ; séances des 6 dernières semaines (type, effort, durée, ressenti, douleur maximale et zone) ; en mode exigeant, séances reportées, annulées (avec la raison) ou remplacées ; charge d’entraînement ; assiduité ; charges maximales estimées ; tests ; blessures et zones ménagées (zone, stade, douleur) ; programme suivi ; prochain match.')}</p>
+        <p><b>${_t('Jamais partagé')}</b> : ${_t('e-mail, commentaires, repas, suivi du cycle, grossesse, détail du sommeil, fichiers joints.')}</p>
+        <p>${_t('Tu peux décocher à tout moment : le suivi partagé est effacé tout de suite.')}</p></details>`;
   }
 
   function teamCard() {
     if (!canCloud()) return '';
-    if (!state.team) return `<div class="card"><h2>👥 Mon équipe</h2><p class="small">Ton club utilise ${APP_NAME} ? Rejoins l’équipe de ton préparateur physique : ses programmes s’intègrent à tes séances.</p>${teamJoinForm()}</div>`;
+    if (!state.team) return `<div class="card"><h2>👥 ${_t('Mon équipe')}</h2><p class="small">${_t('Ton club utilise')} ${APP_NAME} ${_t('? Rejoins l’équipe de ton préparateur physique : ses programmes s’intègrent à tes séances.')}</p>${teamJoinForm()}</div>`;
     const t = state.team;
-    return `<div class="card"><h2>👥 Mon équipe</h2><p><b>${h(t.name)}</b>${t.club ? ' · ' + h(t.club) : ''}${t.coachName ? `<br><span class="small muted">Préparateur physique : ${h(t.coachName)}</span>` : ''}</p>
+    return `<div class="card"><h2>👥 ${_t('Mon équipe')}</h2><p><b>${h(t.name)}</b>${t.club ? ' · ' + h(t.club) : ''}${t.coachName ? `<br><span class="small muted">${_t('Préparateur physique :')} ${h(t.coachName)}</span>` : ''}</p>
       ${teamShareBlock()}
-      <div class="row"><button class="btn secondary" data-action="tab" data-tab="team">Documents et conseils</button><button class="btn danger" data-action="team-leave">Quitter l’équipe</button></div></div>`;
+      <div class="row"><button class="btn secondary" data-action="tab" data-tab="team">${_t('Documents et conseils')}</button><button class="btn danger" data-action="team-leave">${_t('Quitter l’équipe')}</button></div></div>`;
   }
 
   // Écran « Aujourd'hui » : conseils non lus et programme d'équipe à suivre.
@@ -2241,19 +2243,19 @@
     if (!state.team) return '';
     let out = '';
     const unread = myNotes().filter(n => !n.read_at);
-    if (unread.length) out += `<div class="card coachnote"><h2>💬 ${h(state.team.coachName || 'Ton préparateur')} t’a écrit</h2>
+    if (unread.length) out += `<div class="card coachnote"><h2>💬 ${h(state.team.coachName || _t('Ton préparateur'))} ${_t('t’a écrit')}</h2>
       ${unread.slice(0, 3).map(n => `<div class="note"><p>${h(n.body).replace(/\n/g, '<br>')}</p><p class="small muted">${h(fmtDateTime(n.created_at))}</p></div>`).join('')}
-      <div class="row"><button class="btn small" data-action="notes-read">Lu ✓</button><button class="btn small secondary" data-action="tab" data-tab="team">Tout voir</button></div></div>`;
+      <div class="row"><button class="btn small" data-action="notes-read">${_t('Lu ✓')}</button><button class="btn small secondary" data-action="tab" data-tab="team">${_t('Tout voir')}</button></div></div>`;
     const src = P().program.source;
     const prog = myTeamDocs().find(d => d.kind === 'program' && !(src && src.docId === d.id) && !(state.dismissedDocs || []).includes(d.id));
-    if (prog) out += `<div class="card info"><h2>📋 Nouveau programme de ton préparateur</h2><p><b>${h(prog.title)}</b> · ${h(audienceLabel(prog.audience))}</p>
-      <p class="small">L’app le suit et l’adapte à toi : charges en % converties avec tes maxima, exercices remplacés si une blessure l’impose, alertes avant les matchs.</p>
-      <div class="row"><button class="btn small" data-action="doc-follow" data-id="${prog.id}">Suivre ce programme</button><button class="btn small secondary" data-action="doc-dismiss" data-id="${prog.id}">Plus tard</button></div></div>`;
+    if (prog) out += `<div class="card info"><h2>📋 ${_t('Nouveau programme de ton préparateur')}</h2><p><b>${h(prog.title)}</b> · ${h(audienceLabel(prog.audience))}</p>
+      <p class="small">${_t('L’app le suit et l’adapte à toi : charges en % converties avec tes maxima, exercices remplacés si une blessure l’impose, alertes avant les matchs.')}</p>
+      <div class="row"><button class="btn small" data-action="doc-follow" data-id="${prog.id}">${_t('Suivre ce programme')}</button><button class="btn small secondary" data-action="doc-dismiss" data-id="${prog.id}">${_t('Plus tard')}</button></div></div>`;
     return out;
   }
 
   function renderTeam() {
-    if (!state.team) return `${progTabs()}<header class="top"><h1>Équipe</h1></header>${teamCard()}`;
+    if (!state.team) return `${progTabs()}<header class="top"><h1>${_t('Équipe')}</h1></header>${teamCard()}`;
     const t = state.team, src = P().program.source;
     const docs = myTeamDocs(), notes = myNotes();
     const docItem = d => {
@@ -2262,24 +2264,24 @@
       let preview = '';
       if (open && d.kind === 'program') {
         const r = RC.parseProgram(d.body || '', d.program_kind || 'text');
-        preview = `<ul class="tips">${r.sessions.map(s => `<li>${s.week ? 'S' + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : 'Jour libre'} – ${h(s.title)} (${s.items.length} exercices)</li>`).join('')}</ul>`;
+        preview = `<ul class="tips">${r.sessions.map(s => `<li>${s.week ? _t('S') + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : _t('Jour libre')} – ${h(s.title)} (${s.items.length} ${_t('exercices')})</li>`).join('')}</ul>`;
       } else if (open && d.body) preview = `<p class="doc-body">${h(d.body).replace(/\n/g, '<br>')}</p>`;
-      return `<li class="col"><div class="row between"><span><b>${d.kind === 'program' ? '📋' : '📄'} ${h(d.title)}</b>${following ? ' <span class="badge">suivi</span>' : ''}<br>
-          <span class="small muted">${d.kind === 'program' ? 'Programme' : 'Document'} · ${h(audienceLabel(d.audience))} · ${h(D.nice(String(d.updated_at).slice(0, 10), { day: 'numeric', month: 'short' }))}</span></span></div>
+      return `<li class="col"><div class="row between"><span><b>${d.kind === 'program' ? '📋' : '📄'} ${h(d.title)}</b>${following ? ' <span class="badge">' + _t('suivi') + '</span>' : ''}<br>
+          <span class="small muted">${d.kind === 'program' ? _t('Programme') : _t('Document')} · ${h(audienceLabel(d.audience))} · ${h(D.nice(String(d.updated_at).slice(0, 10), { day: 'numeric', month: 'short' }))}</span></span></div>
         ${preview}
-        <div class="row">${d.body ? `<button class="btn small secondary" data-action="doc-toggle" data-id="${d.id}">${open ? 'Masquer' : d.kind === 'program' ? 'Voir les séances' : 'Lire'}</button>` : ''}
-          ${d.file_path ? `<button class="btn small secondary" data-action="doc-file" data-path="${h(d.file_path)}" data-name="${h(d.file_name || '')}">📎 ${h(d.file_name || 'Fichier')}</button>` : ''}
-          ${d.kind === 'program' ? (following ? '<button class="btn small danger" data-action="doc-unfollow">Ne plus suivre</button>' : `<button class="btn small" data-action="doc-follow" data-id="${d.id}">Suivre</button>`) : ''}</div></li>`;
+        <div class="row">${d.body ? `<button class="btn small secondary" data-action="doc-toggle" data-id="${d.id}">${open ? _t('Masquer') : d.kind === 'program' ? _t('Voir les séances') : _t('Lire')}</button>` : ''}
+          ${d.file_path ? `<button class="btn small secondary" data-action="doc-file" data-path="${h(d.file_path)}" data-name="${h(d.file_name || '')}">📎 ${h(d.file_name || _t('Fichier'))}</button>` : ''}
+          ${d.kind === 'program' ? (following ? '<button class="btn small danger" data-action="doc-unfollow">' + _t('Ne plus suivre') + '</button>' : `<button class="btn small" data-action="doc-follow" data-id="${d.id}">${_t('Suivre')}</button>`) : ''}</div></li>`;
     };
-    return `${progTabs()}<header class="top"><h1>${h(t.name)}</h1><p class="muted small">${t.club ? h(t.club) + ' · ' : ''}${t.coachName ? 'Préparateur : ' + h(t.coachName) : 'Équipe'}</p></header>
-      <div class="card"><h2>💬 Conseils de ton préparateur</h2>
-        ${t.share ? '' : '<p class="small muted">Pour recevoir des conseils personnels, autorise ton préparateur à voir ta progression (Profil → Mon équipe).</p>'}
-        <ul class="list">${notes.map(n => `<li class="col ${n.read_at ? '' : 'unread'}"><p>${h(n.body).replace(/\n/g, '<br>')}</p><span class="small muted">${h(fmtDateTime(n.created_at))}</span></li>`).join('') || '<li class="muted">Aucun conseil pour le moment.</li>'}</ul>
-        ${notes.some(n => !n.read_at) ? '<button class="btn small secondary" data-action="notes-read">Tout marquer comme lu</button>' : ''}</div>
-      <div class="card"><h2>📚 Documents de l’équipe</h2>
-        <ul class="list">${docs.map(docItem).join('') || '<li class="muted">Aucun document partagé pour le moment.</li>'}</ul>
-        <p class="hint">Un programme suivi remplace le programme créé par l’app. Il reste adapté à toi : charges en % calculées avec tes maxima, exercices déconseillés remplacés selon tes blessures, alertes la veille et le lendemain des matchs, compléments (ischios, cou) ajoutés s’ils manquent.</p>
-        <button class="btn small secondary" data-action="team-refresh">↻ Actualiser</button></div>
+    return `${progTabs()}<header class="top"><h1>${h(t.name)}</h1><p class="muted small">${t.club ? h(t.club) + ' · ' : ''}${t.coachName ? _t('Préparateur : ') + h(t.coachName) : _t('Équipe')}</p></header>
+      <div class="card"><h2>💬 ${_t('Conseils de ton préparateur')}</h2>
+        ${t.share ? '' : '<p class="small muted">' + _t('Pour recevoir des conseils personnels, autorise ton préparateur à voir ta progression (Profil → Mon équipe).') + '</p>'}
+        <ul class="list">${notes.map(n => `<li class="col ${n.read_at ? '' : 'unread'}"><p>${h(n.body).replace(/\n/g, '<br>')}</p><span class="small muted">${h(fmtDateTime(n.created_at))}</span></li>`).join('') || '<li class="muted">' + _t('Aucun conseil pour le moment.') + '</li>'}</ul>
+        ${notes.some(n => !n.read_at) ? '<button class="btn small secondary" data-action="notes-read">' + _t('Tout marquer comme lu') + '</button>' : ''}</div>
+      <div class="card"><h2>📚 ${_t('Documents de l’équipe')}</h2>
+        <ul class="list">${docs.map(docItem).join('') || '<li class="muted">' + _t('Aucun document partagé pour le moment.') + '</li>'}</ul>
+        <p class="hint">${_t('Un programme suivi remplace le programme créé par l’app. Il reste adapté à toi : charges en % calculées avec tes maxima, exercices déconseillés remplacés selon tes blessures, alertes la veille et le lendemain des matchs, compléments (ischios, cou) ajoutés s’ils manquent.')}</p>
+        <button class="btn small secondary" data-action="team-refresh">↻ ${_t('Actualiser')}</button></div>
       ${teamCard()}`;
   }
 
@@ -2307,54 +2309,54 @@
 
   function renderCoachSetup() {
     const c = state.coach || {};
-    return `<div class="wizard"><h1>Ton équipe</h1>
-      <p class="small">Crée l’équipe que tu prépares. Tu recevras un code à donner aux joueurs : ils le saisissent dans l’app pour rejoindre l’équipe.</p>
-      <label>Ton prénom et nom <span class="small muted">(vu par les joueurs)</span><input id="c-name" value="${h(c.name || '')}" autocomplete="name"></label>
-      <label>Club<input id="c-club" value="${h(c.club || '')}" placeholder="ex. Rugby Club de Lausanne"></label>
-      <label>Équipe<input id="c-team" placeholder="ex. Seniors, U18, Féminines"></label>
-      <button class="btn big" data-action="c-create">Créer l’équipe</button>
+    return `<div class="wizard"><h1>${_t('Ton équipe')}</h1>
+      <p class="small">${_t('Crée l’équipe que tu prépares. Tu recevras un code à donner aux joueurs : ils le saisissent dans l’app pour rejoindre l’équipe.')}</p>
+      <label>${_t('Ton prénom et nom')} <span class="small muted">(${_t('vu par les joueurs')})</span><input id="c-name" value="${h(c.name || '')}" autocomplete="name"></label>
+      <label>${_t('Club')}<input id="c-club" value="${h(c.club || '')}" placeholder="${h(_t('ex. Rugby Club de Lausanne'))}"></label>
+      <label>${_t('Équipe')}<input id="c-team" placeholder="${h(_t('ex. Seniors, U18, Féminines'))}"></label>
+      <button class="btn big" data-action="c-create">${_t('Créer l’équipe')}</button>
       ${coach.error ? `<div class="card warn small">${h(coach.error)}</div>` : ''}
-      <p class="center"><button class="link" data-action="switch-role" data-role="player">← Je préfère m’entraîner (mode joueur)</button></p></div>`;
+      <p class="center"><button class="link" data-action="switch-role" data-role="player">← ${_t('Je préfère m’entraîner (mode joueur)')}</button></p></div>`;
   }
 
   async function createTeam(fromProfile) {
     const v = id => ((document.getElementById(id) || {}).value || '').trim();
-    const name = v('c-team'); if (!name) return toast('Donne un nom à l’équipe.');
-    if (!fromProfile) { state.coach.name = v('c-name'); state.coach.club = v('c-club'); if (!state.coach.name) return toast('Indique ton nom.'); }
+    const name = v('c-team'); if (!name) return toast(_t('Donne un nom à l’équipe.'));
+    if (!fromProfile) { state.coach.name = v('c-name'); state.coach.club = v('c-club'); if (!state.coach.name) return toast(_t('Indique ton nom.')); }
     try {
       const t = await CL.team.createTeam(name, fromProfile ? v('c-club') || state.coach.club : state.coach.club, state.coach.name);
       state.coach.teamId = t.id; save();
       coach.loaded = false; ui.tab = 'c-team'; await loadCoach();
-      toast('Équipe créée ✓ Partage le code avec les joueurs.');
+      toast(_t('Équipe créée ✓ Partage le code avec les joueurs.'));
     } catch (e) { toast(CL.message(e)); }
   }
 
   function shareCode(t) {
     const url = location.origin + location.pathname;
-    const text = `Rejoins l’équipe « ${t.name} »${t.club ? ' (' + t.club + ')' : ''} sur ${APP_NAME}, l’app de préparation physique.\n1. Ouvre ${url}\n2. Crée ton compte, choisis « Je m’entraîne »\n3. Code de l’équipe : ${t.code}`;
+    const text = `${_t('Rejoins l’équipe «')} ${t.name} »${t.club ? ' (' + t.club + ')' : ''} ${_t('sur')} ${APP_NAME}, l’app de préparation physique.\n1. Ouvre ${url}\n2. Crée ton compte, choisis « Je m’entraîne »\n3. Code de l’équipe : ${t.code}`;
     if (navigator.share) navigator.share({ title: APP_NAME + ' – ' + t.name, text }).catch(() => {});
-    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('Message copié : colle-le dans le groupe de l’équipe'), () => prompt('Copie ce message :', text));
-    else prompt('Copie ce message :', text);
+    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast(_t('Message copié : colle-le dans le groupe de l’équipe')), () => prompt(_t('Copie ce message :'), text));
+    else prompt(_t('Copie ce message :'), text);
   }
 
   // Le préparateur peut aussi jouer dans sa propre équipe.
   const isMe = m => !!(CL.user && m.user_id === CL.user.id);
   function coachPlaysCard(t) {
-    if (coach.members.some(isMe)) return `<div class="card info small"><p>🏉 Tu fais aussi partie des joueurs de cette équipe. Passe en mode joueur (Profil → Rôle) pour t’entraîner avec elle.</p></div>`;
-    return `<div class="card"><h2>🏉 Tu joues aussi ?</h2><p class="small">Rejoins ton équipe comme joueur : tu reçois tes propres programmes et tu suis tes séances, comme les autres. Tu pourras passer d’un mode à l’autre dans Profil → Rôle.</p>
-      <button class="btn secondary" data-action="c-join-self" data-id="${t.id}">Rejoindre « ${h(t.name)} » comme joueur</button></div>`;
+    if (coach.members.some(isMe)) return `<div class="card info small"><p>🏉 ${_t('Tu fais aussi partie des joueurs de cette équipe. Passe en mode joueur (Profil → Rôle) pour t’entraîner avec elle.')}</p></div>`;
+    return `<div class="card"><h2>🏉 ${_t('Tu joues aussi ?')}</h2><p class="small">${_t('Rejoins ton équipe comme joueur : tu reçois tes propres programmes et tu suis tes séances, comme les autres. Tu pourras passer d’un mode à l’autre dans Profil → Rôle.')}</p>
+      <button class="btn secondary" data-action="c-join-self" data-id="${t.id}">${_t('Rejoindre «')} ${h(t.name)} ${_t('» comme joueur')}</button></div>`;
   }
 
   async function joinOwnTeam(id) {
     const t = coach.teams.find(x => x.id === id); if (!t) return;
-    if (state.team && state.team.id !== t.id && !confirm('En mode joueur, tu fais partie de « ' + state.team.name + ' ». La quitter pour rejoindre « ' + t.name + ' » ?')) return;
+    if (state.team && state.team.id !== t.id && !confirm(_t('En mode joueur, tu fais partie de « ') + state.team.name + _t(' ». La quitter pour rejoindre « ') + t.name + ' » ?')) return;
     try {
       if (state.team && state.team.id !== t.id) await CL.team.leave(state.team.id);
       const j = await CL.team.join(t.code, P().name || (state.coach || {}).name || '');
       state.team = { id: j.id, name: j.name, club: j.club || '', coachName: j.coach_name || '', share: false };
       state.teamSentSig = null; save();
-      toast('Tu fais aussi partie de ' + t.name + ' comme joueur ✓');
-      if (confirm('Passer maintenant en mode joueur pour t’entraîner ? (Tu pourras revenir en mode préparateur dans Profil → Rôle.)')) { setRole('player'); refreshTeam(); return; }
+      toast(_t('Tu fais aussi partie de ') + t.name + _t(' comme joueur ✓'));
+      if (confirm(_t('Passer maintenant en mode joueur pour t’entraîner ? (Tu pourras revenir en mode préparateur dans Profil → Rôle.)'))) { setRole('player'); refreshTeam(); return; }
       coach.loaded = false; await loadCoach();
     } catch (e) { toast(CL.message(e)); }
     render();
@@ -2364,20 +2366,20 @@
   function playerRow(m) {
     const pr = coach.progress[m.user_id];
     const s = pr && pr.summary;
-    const me = isMe(m) ? ' <span class="tag ok">toi</span>' : '';
-    if (!m.share_progress || !s) return `<li class="player muted"><span><b>${h(m.display_name || 'Joueur')}</b>${me}<br><span class="small">${m.share_progress ? 'Suivi partagé : en attente de la première synchronisation' : 'N’a pas partagé son suivi'}</span></span>
-      <button class="icon" data-action="c-remove" data-id="${m.user_id}" aria-label="Retirer de l’équipe">✕</button></li>`;
+    const me = isMe(m) ? ' <span class="tag ok">' + _t('toi') + '</span>' : '';
+    if (!m.share_progress || !s) return `<li class="player muted"><span><b>${h(m.display_name || _t('Joueur'))}</b>${me}<br><span class="small">${m.share_progress ? _t('Suivi partagé : en attente de la première synchronisation') : _t('N’a pas partagé son suivi')}</span></span>
+      <button class="icon" data-action="c-remove" data-id="${m.user_id}" aria-label="${h(_t('Retirer de l’équipe'))}">✕</button></li>`;
     const al = RC.team.alerts(s).sort((a, b) => levelRank[a.level] - levelRank[b.level]);
     const last = (s.readiness || []).slice(-1)[0];
     const pos = (s.positions || []).map(x => RC.POSITION[x] ? RC.POSITION[x].label.replace(/\s*\(.*\)/, '') : x).join(' / ');
     return `<li class="player" data-action="c-player" data-id="${m.user_id}"><span class="pscore ${last && D.diff(D.today(), last.date) <= 1 ? last.level : ''}">${last && D.diff(D.today(), last.date) <= 1 ? last.score : '–'}</span>
-      <span class="pmain"><b>${h(m.display_name || s.name || 'Joueur')}</b>${me} <span class="small muted">${h(pos)}</span><br>
+      <span class="pmain"><b>${h(m.display_name || s.name || _t('Joueur'))}</b>${me} <span class="small muted">${h(pos)}</span><br>
         ${al.length ? al.slice(0, 3).map(a => `<span class="tag ${a.level}">${h(a.text)}</span>`).join('') : '<span class="tag ok">RAS</span>'}</span><span class="muted">›</span></li>`;
   }
 
   function renderCoachTeam() {
-    if (!coach.loaded) { loadCoach(); return '<header class="top"><h1>Équipe</h1></header><p class="muted">Chargement…</p>'; }
-    if (coach.error && !coach.teams.length) return `<header class="top"><h1>Équipe</h1></header><div class="card warn">${h(coach.error)}</div><button class="btn secondary" data-action="c-reload">Réessayer</button>`;
+    if (!coach.loaded) { loadCoach(); return '<header class="top"><h1>' + _t('Équipe') + '</h1></header><p class="muted">' + _t('Chargement…') + '</p>'; }
+    if (coach.error && !coach.teams.length) return `<header class="top"><h1>${_t('Équipe')}</h1></header><div class="card warn">${h(coach.error)}</div><button class="btn secondary" data-action="c-reload">${_t('Réessayer')}</button>`;
     const t = curTeam();
     if (!t) return renderCoachSetup();
     const sharing = coach.members.filter(m => m.share_progress && coach.progress[m.user_id]);
@@ -2388,17 +2390,17 @@
       return ra - rb || String(a.display_name).localeCompare(String(b.display_name));
     });
     const reds = sharing.filter(m => RC.team.alerts(coach.progress[m.user_id].summary).some(a => a.level === 'red')).length;
-    return `<header class="top"><h1>${h(t.name)}</h1><p class="muted small">${t.club ? h(t.club) + ' · ' : ''}${coach.members.length} joueur(s) · ${sharing.length} partagent leur suivi</p>
+    return `<header class="top"><h1>${h(t.name)}</h1><p class="muted small">${t.club ? h(t.club) + ' · ' : ''}${coach.members.length} ${_t('joueur(s)')} · ${sharing.length} ${_t('partagent leur suivi')}</p>
         ${coach.teams.length > 1 ? `<div class="chips">${coach.teams.map(x => `<button class="chip ${x.id === t.id ? 'on' : ''}" data-action="c-team-pick" data-id="${x.id}">${h(x.name)}</button>`).join('')}</div>` : ''}</header>
       ${coach.error ? `<div class="card warn small">${h(coach.error)}</div>` : ''}
-      <div class="card code-card"><p class="small muted">Code de l’équipe</p><div class="code">${h(t.code)}</div>
-        <button class="btn" data-action="c-share-code">📤 Inviter les joueurs</button>
-        <p class="hint">Les joueurs créent un compte, choisissent « Je m’entraîne » et saisissent ce code (Profil → Mon équipe).</p></div>
+      <div class="card code-card"><p class="small muted">${_t('Code de l’équipe')}</p><div class="code">${h(t.code)}</div>
+        <button class="btn" data-action="c-share-code">📤 ${_t('Inviter les joueurs')}</button>
+        <p class="hint">${_t('Les joueurs créent un compte, choisissent « Je m’entraîne » et saisissent ce code (Profil → Mon équipe).')}</p></div>
       ${coachPlaysCard(t)}
-      ${reds ? `<div class="card warn"><b>${reds} joueur(s) à surveiller</b> : forme basse, charge en pic, douleur ou blessure.</div>` : ''}
-      <div class="card"><div class="row between"><h2>Joueurs</h2><button class="link" data-action="c-reload">↻ Actualiser</button></div>
-        <ul class="list players">${sorted.map(playerRow).join('') || '<li class="muted">Aucun joueur pour le moment. Partage le code de l’équipe.</li>'}</ul>
-        <p class="hint">Score = forme du jour (0-100) noté le matin par le joueur. Tu vois le détail seulement pour les joueurs qui l’ont accepté.</p></div>`;
+      ${reds ? `<div class="card warn"><b>${reds} ${_t('joueur(s) à surveiller')}</b> : ${_t('forme basse, charge en pic, douleur ou blessure.')}</div>` : ''}
+      <div class="card"><div class="row between"><h2>${_t('Joueurs')}</h2><button class="link" data-action="c-reload">↻ ${_t('Actualiser')}</button></div>
+        <ul class="list players">${sorted.map(playerRow).join('') || '<li class="muted">' + _t('Aucun joueur pour le moment. Partage le code de l’équipe.') + '</li>'}</ul>
+        <p class="hint">${_t('Score = forme du jour (0-100) noté le matin par le joueur. Tu vois le détail seulement pour les joueurs qui l’ont accepté.')}</p></div>`;
   }
 
   async function openCoachPlayer(userId) {
@@ -2411,9 +2413,9 @@
   function renderCoachPlayer() {
     const m = coach.members.find(x => x.user_id === ui.cPlayer);
     const pr = m && coach.progress[m.user_id];
-    const back = '<button class="link" data-action="tab" data-tab="c-team">← Équipe</button>';
-    if (!m) return `<header class="top">${back}</header><p class="muted">Joueur introuvable.</p>`;
-    if (!m.share_progress || !pr) return `<header class="top">${back}<h1>${h(m.display_name)}</h1></header><div class="card info">Ce joueur n’a pas (encore) partagé son suivi.</div>`;
+    const back = '<button class="link" data-action="tab" data-tab="c-team">← ' + _t('Équipe') + '</button>';
+    if (!m) return `<header class="top">${back}</header><p class="muted">${_t('Joueur introuvable.')}</p>`;
+    if (!m.share_progress || !pr) return `<header class="top">${back}<h1>${h(m.display_name)}</h1></header><div class="card info">${_t('Ce joueur n’a pas (encore) partagé son suivi.')}</div>`;
     const s = pr.summary, today = D.today();
     const al = RC.team.alerts(s);
     const pos = (s.positions || []).map(x => RC.POSITION[x] ? RC.POSITION[x].label : x).join(' / ');
@@ -2424,7 +2426,7 @@
     for (let k = 27; k >= 0; k--) { const d = D.add(today, -k), r = byDate[d]; bars.push(`<div class="bar" title="${d}"><div class="${r ? r.level : ''}" style="height:${r ? r.score : 0}%"></div><span>${k % 7 === 0 ? D.parse(d).getDate() : ''}</span></div>`); }
     const L = s.load || {}, weeks = L.weeks || [];
     const maxW = Math.max(1, ...weeks.map(w => w.load));
-    const ltxt = L.ratio == null ? 'Rapport charge récente / habituelle disponible après 3 semaines de bilans.' : `Charge des 7 derniers jours : ${Number(L.ratio).toFixed(2).replace('.', ',')} × la charge habituelle (${{ pic: 'hausse trop rapide', hausse: 'hausse marquée', baisse: 'en baisse', ok: 'progression maîtrisée' }[L.level] || ''}).`;
+    const ltxt = L.ratio == null ? _t('Rapport charge récente / habituelle disponible après 3 semaines de bilans.') : `${_t('Charge des 7 derniers jours :')} ${Number(L.ratio).toFixed(2).replace('.', ',')} ${_t('× la charge habituelle')} (${{ pic: _t('hausse trop rapide'), hausse: _t('hausse marquée'), baisse: _t('en baisse'), ok: _t('progression maîtrisée') }[L.level] || ''}).`;
     const tests = RC.TESTS.map(t => {
       const hist = (s.tests || []).filter(x => x.test === t.id);
       if (!hist.length) return '';
@@ -2432,60 +2434,60 @@
       const first = hist[0];
       const delta = hist.length > 1 ? last.value - first.value : null;
       const good = delta == null || t.better === 'none' ? '' : (t.better === 'low' ? delta < 0 : delta > 0) ? 'up' : delta === 0 ? '' : 'down';
-      return `<li><span><b>${h(t.label)}</b><br><span class="small muted">${h(last.value)} ${h(t.unit)} (${h(D.nice(last.date, { day: 'numeric', month: 'short' }))})${delta != null ? ` · <span class="trend ${good}">${delta > 0 ? '+' : ''}${Math.round(delta * 100) / 100} ${h(t.unit)} depuis le ${h(D.nice(first.date, { day: 'numeric', month: 'short' }))}</span>` : ''}</span></span>${sparkline(hist.map(x => x.value))}</li>`;
+      return `<li><span><b>${h(t.label)}</b><br><span class="small muted">${h(last.value)} ${h(t.unit)} (${h(D.nice(last.date, { day: 'numeric', month: 'short' }))})${delta != null ? ` · <span class="trend ${good}">${delta > 0 ? '+' : ''}${Math.round(delta * 100) / 100} ${h(t.unit)} ${_t('depuis le')} ${h(D.nice(first.date, { day: 'numeric', month: 'short' }))}</span>` : ''}</span></span>${sparkline(hist.map(x => x.value))}</li>`;
     }).join('');
     const feelIcon = f => (FEELS.find(x => x[0] === Number(f)) || [])[1] || '';
     const notes = coach.notes[m.user_id];
     const mx = s.maxes || {};
     return `<header class="top">${back}<h1>${h(m.display_name || s.name)}</h1>
         <p class="muted small">${h(pos)}${lvl ? ' · ' + h(lvl) : ''}${s.age ? ' · ' + h(s.age) + ' ans' : ''}${s.weight ? ' · ' + h(s.weight) + ' kg' : ''}</p>
-        <p class="small muted">Mis à jour ${h(fmtDateTime(pr.updated_at))}${s.phase && RC.PHASES[s.phase] ? ' · phase : ' + h(RC.PHASES[s.phase].label) : ''}${s.nextMatch ? ' · prochain match : ' + h(D.nice(s.nextMatch.date, { day: 'numeric', month: 'short' })) : ''}</p></header>
-      ${al.length ? `<div class="card ${al.some(a => a.level === 'red') ? 'warn' : 'info'}">${al.map(a => `<p><span class="tag ${a.level}">${h(a.text)}</span></p>`).join('')}</div>` : '<div class="card info small">Rien à signaler.</div>'}
-      <div class="card"><h2>💬 Conseils</h2>
-        <textarea id="c-note" rows="3" placeholder="Ex. : bonne progression au squat. Cette semaine, garde 1 série en moins le jeudi et soigne ton sommeil."></textarea>
-        <button class="btn" data-action="c-send-note">Envoyer au joueur</button>
-        <ul class="list">${notes ? notes.map(n => `<li class="col"><p>${h(n.body).replace(/\n/g, '<br>')}</p><div class="row between"><span class="small muted">${h(fmtDateTime(n.created_at))} · ${n.read_at ? 'lu ✓' : 'non lu'}</span><button class="link small" data-action="c-del-note" data-id="${n.id}">Supprimer</button></div></li>`).join('') || '<li class="muted">Aucun conseil envoyé.</li>' : '<li class="muted">Chargement…</li>'}</ul></div>
-      <div class="card"><h2>Forme (28 jours)</h2><div class="bars">${bars.join('')}</div></div>
-      <div class="card"><h2>Charge d’entraînement</h2><div class="bars wk">${weeks.map(w => `<div class="bar"><div class="${L.level === 'pic' && w === weeks[weeks.length - 1] ? 'bas' : 'ok'}" style="height:${Math.round(100 * w.load / maxW)}%"></div><span>${w.load}</span></div>`).join('')}</div><p class="small">${h(ltxt)}</p></div>
-      <div class="card"><h2>Assiduité (séances perso)</h2><div class="adh">${(s.adherence || []).map(w => `<div><b>${w.done}/${w.planned}</b><span class="small muted">sem. du ${D.parse(w.mon).getDate()}/${D.parse(w.mon).getMonth() + 1}</span></div>`).join('') || '<p class="muted small">Pas encore de semaine complète.</p>'}</div>
-        <p class="small">${s.program ? (s.program.team ? '📋 Suit ton programme « ' + h(s.program.title) + ' »' : '📋 Suit son propre programme') : '⚙️ Suit le programme créé par l’app'}</p></div>
-      ${s.changes && s.changes.length ? `<div class="card"><h2>Séances modifiées <span class="badge">mode exigeant</span></h2><ul class="list">${s.changes.map(c => `<li><span><b>${h(c.label)}</b><br><span class="small muted">${h(D.nice(c.date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${c.act === 'move' ? 'reportée au ' + h(D.nice(c.to, { weekday: 'short', day: 'numeric' })) : c.act === 'cancel' ? 'annulée' + (c.reason ? ' (' + h(reasonTxt(c.reason)) + ')' : '') : 'remplacée par ' + h(c.by || 'une séance libre')}</span></span></li>`).join('')}</ul></div>` : ''}
-      <div class="card"><h2>Blessures et douleurs</h2><ul class="list">${(s.injuries || []).map(i => `<li><span>${h(i.label)}<br><span class="small muted">${h((RC.STAGE[i.stage] || {}).label || i.stage)} · douleur ${h(i.pain)}/10${i.temp && i.until ? ' · ménagée jusqu’au ' + h(D.nice(i.until, { day: 'numeric', month: 'short' })) : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul></div>
-      <div class="card"><h2>Charges maximales estimées</h2><ul class="list"><li><span>Squat</span><b>${h(mx.squat || '—')} kg</b></li><li><span>Développé couché</span><b>${h(mx.bench || '—')} kg</b></li><li><span>Soulevé de terre</span><b>${h(mx.deadlift || '—')} kg</b></li><li><span>Tractions</span><b>${h(mx.pullups || '—')}</b></li></ul></div>
-      <div class="card"><h2>⏱️ Tests physiques</h2><ul class="list">${tests || '<li class="muted">Aucun test enregistré.</li>'}</ul></div>
-      <div class="card"><h2>Séances (6 semaines)</h2><ul class="list">${(s.sessions || []).slice(0, 30).map(x => `<li><span>${h(x.label)} ${feelIcon(x.feel)}<br><span class="small muted">${h(D.nice(x.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${x.rpe ? ' · effort ' + x.rpe + '/10' : ''}${x.minutes ? ' · ' + x.minutes + ' min' : ''}${x.part === 'absent' ? ' · absent' : ''}${x.total ? ' · ' + x.done + '/' + x.total + ' exercices' : ''}${x.maxPain >= 4 ? ' · <span class="trend down">douleur ' + x.maxPain + '/10' + (x.painZones && x.painZones.length ? ' (' + h(x.painZones.join(', ')) + ')' : '') + '</span>' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune séance.</li>'}</ul></div>
-      <button class="btn danger" data-action="c-remove" data-id="${m.user_id}">Retirer de l’équipe</button>`;
+        <p class="small muted">${_t('Mis à jour')} ${h(fmtDateTime(pr.updated_at))}${s.phase && RC.PHASES[s.phase] ? _t(' · phase : ') + h(RC.PHASES[s.phase].label) : ''}${s.nextMatch ? _t(' · prochain match : ') + h(D.nice(s.nextMatch.date, { day: 'numeric', month: 'short' })) : ''}</p></header>
+      ${al.length ? `<div class="card ${al.some(a => a.level === 'red') ? 'warn' : 'info'}">${al.map(a => `<p><span class="tag ${a.level}">${h(a.text)}</span></p>`).join('')}</div>` : '<div class="card info small">' + _t('Rien à signaler.') + '</div>'}
+      <div class="card"><h2>💬 ${_t('Conseils')}</h2>
+        <textarea id="c-note" rows="3" placeholder="${h(_t('Ex. : bonne progression au squat. Cette semaine, garde 1 série en moins le jeudi et soigne ton sommeil.'))}"></textarea>
+        <button class="btn" data-action="c-send-note">${_t('Envoyer au joueur')}</button>
+        <ul class="list">${notes ? notes.map(n => `<li class="col"><p>${h(n.body).replace(/\n/g, '<br>')}</p><div class="row between"><span class="small muted">${h(fmtDateTime(n.created_at))} · ${n.read_at ? _t('lu ✓') : _t('non lu')}</span><button class="link small" data-action="c-del-note" data-id="${n.id}">${_t('Supprimer')}</button></div></li>`).join('') || '<li class="muted">' + _t('Aucun conseil envoyé.') + '</li>' : '<li class="muted">' + _t('Chargement…') + '</li>'}</ul></div>
+      <div class="card"><h2>${_t('Forme (28 jours)')}</h2><div class="bars">${bars.join('')}</div></div>
+      <div class="card"><h2>${_t('Charge d’entraînement')}</h2><div class="bars wk">${weeks.map(w => `<div class="bar"><div class="${L.level === 'pic' && w === weeks[weeks.length - 1] ? 'bas' : 'ok'}" style="height:${Math.round(100 * w.load / maxW)}%"></div><span>${w.load}</span></div>`).join('')}</div><p class="small">${h(ltxt)}</p></div>
+      <div class="card"><h2>${_t('Assiduité (séances perso)')}</h2><div class="adh">${(s.adherence || []).map(w => `<div><b>${w.done}/${w.planned}</b><span class="small muted">${_t('sem. du')} ${D.parse(w.mon).getDate()}/${D.parse(w.mon).getMonth() + 1}</span></div>`).join('') || '<p class="muted small">' + _t('Pas encore de semaine complète.') + '</p>'}</div>
+        <p class="small">${s.program ? (s.program.team ? _t('📋 Suit ton programme « ') + h(s.program.title) + ' »' : _t('📋 Suit son propre programme')) : _t('⚙️ Suit le programme créé par l’app')}</p></div>
+      ${s.changes && s.changes.length ? `<div class="card"><h2>${_t('Séances modifiées')} <span class="badge">${_t('mode exigeant')}</span></h2><ul class="list">${s.changes.map(c => `<li><span><b>${h(c.label)}</b><br><span class="small muted">${h(D.nice(c.date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${c.act === 'move' ? _t('reportée au ') + h(D.nice(c.to, { weekday: 'short', day: 'numeric' })) : c.act === 'cancel' ? 'annulée' + (c.reason ? ' (' + h(reasonTxt(c.reason)) + ')' : '') : _t('remplacée par ') + h(c.by || _t('une séance libre'))}</span></span></li>`).join('')}</ul></div>` : ''}
+      <div class="card"><h2>${_t('Blessures et douleurs')}</h2><ul class="list">${(s.injuries || []).map(i => `<li><span>${h(i.label)}<br><span class="small muted">${h((RC.STAGE[i.stage] || {}).label || i.stage)} · ${_t('douleur')} ${h(i.pain)}/10${i.temp && i.until ? _t(' · ménagée jusqu’au ') + h(D.nice(i.until, { day: 'numeric', month: 'short' })) : ''}</span></span></li>`).join('') || '<li class="muted">' + _t('Aucune') + '</li>'}</ul></div>
+      <div class="card"><h2>${_t('Charges maximales estimées')}</h2><ul class="list"><li><span>${_t('Squat')}</span><b>${h(mx.squat || '—')} kg</b></li><li><span>${_t('Développé couché')}</span><b>${h(mx.bench || '—')} kg</b></li><li><span>${_t('Soulevé de terre')}</span><b>${h(mx.deadlift || '—')} kg</b></li><li><span>${_t('Tractions')}</span><b>${h(mx.pullups || '—')}</b></li></ul></div>
+      <div class="card"><h2>⏱️ ${_t('Tests physiques')}</h2><ul class="list">${tests || '<li class="muted">' + _t('Aucun test enregistré.') + '</li>'}</ul></div>
+      <div class="card"><h2>${_t('Séances (6 semaines)')}</h2><ul class="list">${(s.sessions || []).slice(0, 30).map(x => `<li><span>${h(x.label)} ${feelIcon(x.feel)}<br><span class="small muted">${h(D.nice(x.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${x.rpe ? _t(' · effort ') + x.rpe + '/10' : ''}${x.minutes ? ' · ' + x.minutes + ' min' : ''}${x.part === 'absent' ? _t(' · absent') : ''}${x.total ? ' · ' + x.done + '/' + x.total + ' exercices' : ''}${x.maxPain >= 4 ? ' · <span class="trend down">' + _t('douleur') + ' ' + x.maxPain + '/10' + (x.painZones && x.painZones.length ? ' (' + h(x.painZones.join(', ')) + ')' : '') + '</span>' : ''}</span></span></li>`).join('') || '<li class="muted">' + _t('Aucune séance.') + '</li>'}</ul></div>
+      <button class="btn danger" data-action="c-remove" data-id="${m.user_id}">${_t('Retirer de l’équipe')}</button>`;
   }
 
   async function sendNote() {
     const ta = document.getElementById('c-note'); const body = (ta && ta.value || '').trim();
-    if (!body) return toast('Écris ton conseil.');
+    if (!body) return toast(_t('Écris ton conseil.'));
     const t = curTeam();
     try {
       const n = await CL.team.addNote(t.id, ui.cPlayer, body);
       coach.notes[ui.cPlayer] = [n].concat(coach.notes[ui.cPlayer] || []);
-      ta.value = ''; toast('Conseil envoyé ✓'); render();
+      ta.value = ''; toast(_t('Conseil envoyé ✓')); render();
     } catch (e) { toast(CL.message(e)); }
   }
 
   /* ----- Documents du préparateur ----- */
   function renderCoachDocs() {
-    if (!coach.loaded) { loadCoach(); return '<header class="top"><h1>Documents</h1></header><p class="muted">Chargement…</p>'; }
+    if (!coach.loaded) { loadCoach(); return '<header class="top"><h1>' + _t('Documents') + '</h1></header><p class="muted">' + _t('Chargement…') + '</p>'; }
     const t = curTeam();
     if (!t) return renderCoachSetup();
     const followers = id => coach.members.filter(m => { const p = coach.progress[m.user_id]; return m.share_progress && p && p.summary.program && p.summary.program.docId === id; }).length;
-    return `<header class="top"><h1>Documents</h1><p class="muted small">Partagés avec ${h(t.name)}</p></header>
-      <button class="btn big" data-action="c-doc-new" data-kind="program">+ Programme d’entraînement</button>
-      <button class="btn secondary" data-action="c-doc-new" data-kind="doc" style="width:100%">+ Document à consulter (PDF, photo, consignes)</button>
+    return `<header class="top"><h1>${_t('Documents')}</h1><p class="muted small">${_t('Partagés avec')} ${h(t.name)}</p></header>
+      <button class="btn big" data-action="c-doc-new" data-kind="program">+ ${_t('Programme d’entraînement')}</button>
+      <button class="btn secondary" data-action="c-doc-new" data-kind="doc" style="width:100%">+ ${_t('Document à consulter (PDF, photo, consignes)')}</button>
       <div class="card"><ul class="list">${coach.docs.map(d => `<li><span><b>${d.kind === 'program' ? '📋' : '📄'} ${h(d.title)}</b><br>
-          <span class="small muted">${d.kind === 'program' ? 'Programme' : 'Document'} · ${h(audienceLabel(d.audience))} · modifié le ${h(D.nice(String(d.updated_at).slice(0, 10), { day: 'numeric', month: 'short' }))}${d.file_name ? ' · 📎' : ''}${d.kind === 'program' ? ' · suivi par ' + followers(d.id) + ' joueur(s) partageant leur suivi' : ''}</span></span>
-          <button class="btn small secondary" data-action="c-doc-edit" data-id="${d.id}">Modifier</button></li>`).join('') || '<li class="muted">Aucun document. Commence par un programme : chaque joueur le reçoit, adapté à son poste, ses blessures et son calendrier.</li>'}</ul></div>
-      <div class="card info small"><b>Comment l’app utilise tes programmes</b><ul class="tips">
-        <li>Chaque joueur choisit de suivre le programme ; il remplace le programme créé par l’app.</li>
-        <li>Les charges en % sont converties en kg avec les maxima de chaque joueur.</li>
-        <li>Un exercice incompatible avec une blessure est signalé et remplacé ; un bloc de soins est ajouté.</li>
-        <li>Alerte si une séance lourde tombe la veille ou le lendemain d’un match ; compléments proposés s’ils manquent (Nordic, cou, réceptions pour les joueuses).</li>
-        <li>Quand tu modifies le programme, il se met à jour chez les joueurs.</li></ul></div>`;
+          <span class="small muted">${d.kind === 'program' ? _t('Programme') : _t('Document')} · ${h(audienceLabel(d.audience))} · ${_t('modifié le')} ${h(D.nice(String(d.updated_at).slice(0, 10), { day: 'numeric', month: 'short' }))}${d.file_name ? ' · 📎' : ''}${d.kind === 'program' ? _t(' · suivi par ') + followers(d.id) + _t(' joueur(s) partageant leur suivi') : ''}</span></span>
+          <button class="btn small secondary" data-action="c-doc-edit" data-id="${d.id}">${_t('Modifier')}</button></li>`).join('') || '<li class="muted">' + _t('Aucun document. Commence par un programme : chaque joueur le reçoit, adapté à son poste, ses blessures et son calendrier.') + '</li>'}</ul></div>
+      <div class="card info small"><b>${_t('Comment l’app utilise tes programmes')}</b><ul class="tips">
+        <li>${_t('Chaque joueur choisit de suivre le programme ; il remplace le programme créé par l’app.')}</li>
+        <li>${_t('Les charges en % sont converties en kg avec les maxima de chaque joueur.')}</li>
+        <li>${_t('Un exercice incompatible avec une blessure est signalé et remplacé ; un bloc de soins est ajouté.')}</li>
+        <li>${_t('Alerte si une séance lourde tombe la veille ou le lendemain d’un match ; compléments proposés s’ils manquent (Nordic, cou, réceptions pour les joueuses).')}</li>
+        <li>${_t('Quand tu modifies le programme, il se met à jour chez les joueurs.')}</li></ul></div>`;
   }
 
   function startDocEdit(id, kind) {
@@ -2511,40 +2513,40 @@
       const r = RC.parseProgram(e.body, e.program_kind);
       const items = r.sessions.reduce((a, s) => a.concat(s.items), []);
       const unknown = [...new Set(items.filter(i => !i.exoId).map(i => i.name))];
-      check = r.sessions.length ? `<div class="card info"><p><b>${r.sessions.length} séance(s)</b> sur ${r.weeks} semaine(s) · ${items.filter(i => i.exoId).length}/${items.length} exercices reconnus</p>
-        <ul class="tips">${r.sessions.map(s => `<li>${s.week ? 'S' + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : 'Jour libre (placé par l’app)'} – ${h(s.title)} : ${s.items.map(i => h(i.exoId ? EXO[i.exoId].name : i.name)).join(', ')}</li>`).join('')}</ul>
-        ${unknown.length ? `<p class="small">⚠️ Non reconnus : ${h(unknown.join(', '))}. Les joueurs les verront, mais l’app ne pourra pas vérifier leur compatibilité avec les blessures. Utilise un nom de la liste ci-dessous si possible.</p>` : ''}</div>`
-        : '<div class="card warn small">Aucune séance trouvée. Vérifie le format (voir l’aide).</div>';
+      check = r.sessions.length ? `<div class="card info"><p><b>${r.sessions.length} ${_t('séance(s)')}</b> ${_t('sur')} ${r.weeks} ${_t('semaine(s)')} · ${items.filter(i => i.exoId).length}/${items.length} ${_t('exercices reconnus')}</p>
+        <ul class="tips">${r.sessions.map(s => `<li>${s.week ? _t('S') + s.week + ' · ' : ''}${s.dow !== null && s.dow !== undefined ? RC.DAYS[s.dow] : _t('Jour libre (placé par l’app)')} – ${h(s.title)} : ${s.items.map(i => h(i.exoId ? EXO[i.exoId].name : i.name)).join(', ')}</li>`).join('')}</ul>
+        ${unknown.length ? `<p class="small">⚠️ ${_t('Non reconnus :')} ${h(unknown.join(', '))}${_t('. Les joueurs les verront, mais l’app ne pourra pas vérifier leur compatibilité avec les blessures. Utilise un nom de la liste ci-dessous si possible.')}</p>` : ''}</div>`
+        : '<div class="card warn small">' + _t('Aucune séance trouvée. Vérifie le format (voir l’aide).') + '</div>';
     }
-    return `<header class="top"><button class="link" data-action="tab" data-tab="c-docs">← Documents</button><h1>${e.id ? 'Modifier' : 'Nouveau'} ${prog ? 'programme' : 'document'}</h1></header>
+    return `<header class="top"><button class="link" data-action="tab" data-tab="c-docs">← ${_t('Documents')}</button><h1>${e.id ? _t('Modifier') : _t('Nouveau')} ${prog ? 'programme' : 'document'}</h1></header>
       <div class="card">
-        <label>Titre<input id="d-title" value="${h(e.title)}" placeholder="${prog ? 'ex. Bloc force – janvier' : 'ex. Routine d’échauffement'}"></label>
-        <label>Pour<select id="d-aud">${opt('all', 'Toute l’équipe', e.audience)}${opt('avants', 'Avants', e.audience)}${opt('trois-quarts', 'Trois-quarts', e.audience)}</select></label>
-        ${prog ? `<label>Séances<textarea id="d-body" rows="12" placeholder="${h(PG_EXAMPLE)}">${h(e.body)}</textarea></label>
-          <details class="hint"><summary>Format attendu</summary><p>Une ligne <b># Jour – titre</b> par séance (ou <b># Séance A</b> : l’app choisit le jour de chaque joueur, loin des matchs), puis une ligne par exercice : <b>Nom : séries x répétitions @ charge</b>. Charges en <b>%</b> : converties avec les maxima de chaque joueur. <b>## Semaine 2</b> pour un programme sur plusieurs semaines (il tourne en boucle).</p>
-            <p>Tableau (Excel → CSV) : colonnes <b>semaine ; jour ; séance ; exercice ; séries ; répétitions ; charge ; notes</b>.</p></details>
-          <label>Ou charger un fichier texte / tableau (.txt, .csv)<input type="file" id="d-txt" accept=".csv,.txt,text/plain,text/csv"></label>
-          <label class="inline"><input type="checkbox" id="d-csv" ${chk(e.program_kind === 'csv')}> Le contenu est un tableau (CSV)</label>
-          <label>Début du programme (semaine 1)<input type="date" id="d-start" value="${h(e.start_date || '')}"></label>
-          <button class="btn secondary" data-action="c-doc-check">Vérifier le programme</button>`
-        : `<label>Texte (consignes, explications – facultatif)<textarea id="d-body" rows="8">${h(e.body)}</textarea></label>`}
+        <label>${_t('Titre')}<input id="d-title" value="${h(e.title)}" placeholder="${prog ? _t('ex. Bloc force – janvier') : _t('ex. Routine d’échauffement')}"></label>
+        <label>${_t('Pour')}<select id="d-aud">${opt('all', _t('Toute l’équipe'), e.audience)}${opt('avants', _t('Avants'), e.audience)}${opt('trois-quarts', _t('Trois-quarts'), e.audience)}</select></label>
+        ${prog ? `<label>${_t('Séances')}<textarea id="d-body" rows="12" placeholder="${h(PG_EXAMPLE)}">${h(e.body)}</textarea></label>
+          <details class="hint"><summary>${_t('Format attendu')}</summary><p>${_t('Une ligne')} <b>${_t('# Jour – titre')}</b> ${_t('par séance (ou')} <b>${_t('# Séance A')}</b> : ${_t('l’app choisit le jour de chaque joueur, loin des matchs), puis une ligne par exercice :')} <b>${_t('Nom : séries x répétitions @ charge')}</b>${_t('. Charges en')} <b>%</b> : ${_t('converties avec les maxima de chaque joueur.')} <b>${_t('## Semaine 2')}</b> ${_t('pour un programme sur plusieurs semaines (il tourne en boucle).')}</p>
+            <p>${_t('Tableau (Excel → CSV) : colonnes')} <b>${_t('semaine ; jour ; séance ; exercice ; séries ; répétitions ; charge ; notes')}</b>.</p></details>
+          <label>${_t('Ou charger un fichier texte / tableau (.txt, .csv)')}<input type="file" id="d-txt" accept=".csv,.txt,text/plain,text/csv"></label>
+          <label class="inline"><input type="checkbox" id="d-csv" ${chk(e.program_kind === 'csv')}> ${_t('Le contenu est un tableau (CSV)')}</label>
+          <label>${_t('Début du programme (semaine 1)')}<input type="date" id="d-start" value="${h(e.start_date || '')}"></label>
+          <button class="btn secondary" data-action="c-doc-check">${_t('Vérifier le programme')}</button>`
+        : `<label>${_t('Texte (consignes, explications – facultatif)')}<textarea id="d-body" rows="8">${h(e.body)}</textarea></label>`}
         ${check}
-        <label>${prog ? 'PDF ou photo du programme (facultatif)' : 'Fichier (PDF ou photo)'}<input type="file" id="d-file" accept="application/pdf,image/*"></label>
-        ${ui.docFile ? `<p class="small">📎 ${h(ui.docFile.name)} (${Math.round(ui.docFile.size / 1024)} Ko) – envoyé à l’enregistrement</p>` : e.file_name ? `<p class="small">📎 ${h(e.file_name)} <button class="link small" data-action="c-doc-unfile">Retirer</button></p>` : ''}
-        <p class="hint">10 Mo maximum. Les joueurs ouvrent le fichier depuis l’app ; seul un programme écrit en texte est intégré à leurs séances.</p>
-        <button class="btn big" data-action="c-doc-save">${e.id ? 'Enregistrer' : 'Partager avec l’équipe'}</button>
-        ${e.id ? '<button class="btn danger" data-action="c-doc-del">Supprimer</button>' : ''}</div>
-      ${prog ? `<details class="card"><summary>Exercices reconnus (${RC.EXOS.length})</summary><p class="small muted">${RC.EXOS.map(x => h(x.name)).join(' · ')}</p></details>` : ''}`;
+        <label>${prog ? _t('PDF ou photo du programme (facultatif)') : _t('Fichier (PDF ou photo)')}<input type="file" id="d-file" accept="application/pdf,image/*"></label>
+        ${ui.docFile ? `<p class="small">📎 ${h(ui.docFile.name)} (${Math.round(ui.docFile.size / 1024)} ${_t('Ko) – envoyé à l’enregistrement')}</p>` : e.file_name ? `<p class="small">📎 ${h(e.file_name)} <button class="link small" data-action="c-doc-unfile">${_t('Retirer')}</button></p>` : ''}
+        <p class="hint">${_t('10 Mo maximum. Les joueurs ouvrent le fichier depuis l’app ; seul un programme écrit en texte est intégré à leurs séances.')}</p>
+        <button class="btn big" data-action="c-doc-save">${e.id ? _t('Enregistrer') : _t('Partager avec l’équipe')}</button>
+        ${e.id ? '<button class="btn danger" data-action="c-doc-del">' + _t('Supprimer') + '</button>' : ''}</div>
+      ${prog ? `<details class="card"><summary>${_t('Exercices reconnus')} (${RC.EXOS.length})</summary><p class="small muted">${RC.EXOS.map(x => h(x.name)).join(' · ')}</p></details>` : ''}`;
   }
 
   async function saveDoc() {
     const e = readDocForm(); const t = curTeam();
-    if (!e.title) return toast('Donne un titre.');
+    if (!e.title) return toast(_t('Donne un titre.'));
     if (e.kind === 'program') {
-      if (!e.body.trim()) return toast('Écris ou charge les séances du programme.');
-      if (!RC.parseProgram(e.body, e.program_kind).sessions.length) { ui.docCheck = true; render(); return toast('Aucune séance trouvée : vérifie le format.'); }
-    } else if (!e.body.trim() && !ui.docFile && !e.file_path) return toast('Ajoute un texte ou un fichier.');
-    const btn = app.querySelector('[data-action="c-doc-save"]'); if (btn) { btn.disabled = true; btn.textContent = 'Envoi…'; }
+      if (!e.body.trim()) return toast(_t('Écris ou charge les séances du programme.'));
+      if (!RC.parseProgram(e.body, e.program_kind).sessions.length) { ui.docCheck = true; render(); return toast(_t('Aucune séance trouvée : vérifie le format.')); }
+    } else if (!e.body.trim() && !ui.docFile && !e.file_path) return toast(_t('Ajoute un texte ou un fichier.'));
+    const btn = app.querySelector('[data-action="c-doc-save"]'); if (btn) { btn.disabled = true; btn.textContent = _t('Envoi…'); }
     try {
       const oldPath = e.file_path && (ui.docFile || e.removeFile) ? e.file_path : null;
       if (ui.docFile) {
@@ -2556,46 +2558,46 @@
       if (oldPath) CL.team.removeFiles([oldPath]).catch(() => {});
       ui.docEdit = null; ui.docFile = null; ui.tab = 'c-docs';
       coach.docs = await CL.team.docs(t.id);
-      toast(e.id ? 'Document mis à jour ✓' : 'Partagé avec l’équipe ✓');
+      toast(e.id ? _t('Document mis à jour ✓') : _t('Partagé avec l’équipe ✓'));
     } catch (err) { toast(CL.message(err)); }
     render();
   }
 
   async function deleteDoc() {
     const e = ui.docEdit; if (!e || !e.id) return;
-    if (!confirm('Supprimer « ' + e.title + ' » ? Les joueurs qui suivent ce programme le gardent, mais il ne sera plus mis à jour.')) return;
+    if (!confirm(_t('Supprimer « ') + e.title + _t(' » ? Les joueurs qui suivent ce programme le gardent, mais il ne sera plus mis à jour.'))) return;
     try {
       await CL.team.deleteDoc(e.id);
       if (e.file_path) CL.team.removeFiles([e.file_path]).catch(() => {});
       coach.docs = coach.docs.filter(d => d.id !== e.id);
-      ui.docEdit = null; ui.tab = 'c-docs'; toast('Document supprimé'); render();
+      ui.docEdit = null; ui.tab = 'c-docs'; toast(_t('Document supprimé')); render();
     } catch (err) { toast(CL.message(err)); }
   }
 
   function renderCoachProfile() {
     const c = state.coach || {};
     return `<header class="top">${settingsButton()}<h1>${t('Profil')}</h1></header>
-      <div class="card"><h2>Préparateur physique</h2>
-        <label>Ton prénom et nom <span class="small muted">(vu par les joueurs)</span><input id="cp-name" value="${h(c.name || '')}"></label>
-        <button class="btn secondary" data-action="c-save-name">Enregistrer</button></div>
-      <div class="card"><h2>Mes équipes</h2><ul class="list">${coach.teams.map(t => `<li class="col"><div class="row between"><span><b>${h(t.name)}</b>${t.club ? ' · ' + h(t.club) : ''}<br><span class="small muted">Code : <b>${h(t.code)}</b></span></span></div>
-          <div class="row"><button class="btn small secondary" data-action="c-rename" data-id="${t.id}">Renommer</button><button class="btn small secondary" data-action="c-new-code" data-id="${t.id}">Nouveau code</button><button class="btn small danger" data-action="c-del-team" data-id="${t.id}">Supprimer</button></div></li>`).join('') || '<li class="muted">Aucune équipe.</li>'}</ul>
-        <details><summary>+ Créer une autre équipe</summary><label>Équipe<input id="c-team" placeholder="ex. U18"></label><label>Club<input id="c-club" value="${h(c.club || '')}"></label><button class="btn secondary" data-action="c-create-more">Créer</button></details>
-        <p class="hint">« Nouveau code » : l’ancien code ne marche plus (utile s’il a circulé en dehors de l’équipe). Les joueurs déjà inscrits restent.</p></div>
-      <div class="card small"><p class="hint">Tu vois seulement les données que chaque joueur a choisi de partager. Les conseils médicaux restent l’affaire du médecin et du kiné.</p>
-        <a href="privacy.html#equipe" target="_blank" rel="noopener">Confidentialité : ce que voit le préparateur</a></div>`;
+      <div class="card"><h2>${_t('Préparateur physique')}</h2>
+        <label>${_t('Ton prénom et nom')} <span class="small muted">(${_t('vu par les joueurs')})</span><input id="cp-name" value="${h(c.name || '')}"></label>
+        <button class="btn secondary" data-action="c-save-name">${_t('Enregistrer')}</button></div>
+      <div class="card"><h2>${_t('Mes équipes')}</h2><ul class="list">${coach.teams.map(t => `<li class="col"><div class="row between"><span><b>${h(t.name)}</b>${t.club ? ' · ' + h(t.club) : ''}<br><span class="small muted">${_t('Code :')} <b>${h(t.code)}</b></span></span></div>
+          <div class="row"><button class="btn small secondary" data-action="c-rename" data-id="${t.id}">${_t('Renommer')}</button><button class="btn small secondary" data-action="c-new-code" data-id="${t.id}">${_t('Nouveau code')}</button><button class="btn small danger" data-action="c-del-team" data-id="${t.id}">${_t('Supprimer')}</button></div></li>`).join('') || '<li class="muted">' + _t('Aucune équipe.') + '</li>'}</ul>
+        <details><summary>+ ${_t('Créer une autre équipe')}</summary><label>${_t('Équipe')}<input id="c-team" placeholder="${h(_t('ex. U18'))}"></label><label>${_t('Club')}<input id="c-club" value="${h(c.club || '')}"></label><button class="btn secondary" data-action="c-create-more">${_t('Créer')}</button></details>
+        <p class="hint">${_t('« Nouveau code » : l’ancien code ne marche plus (utile s’il a circulé en dehors de l’équipe). Les joueurs déjà inscrits restent.')}</p></div>
+      <div class="card small"><p class="hint">${_t('Tu vois seulement les données que chaque joueur a choisi de partager. Les conseils médicaux restent l’affaire du médecin et du kiné.')}</p>
+        <a href="privacy.html#equipe" target="_blank" rel="noopener">${_t('Confidentialité : ce que voit le préparateur')}</a></div>`;
   }
 
   async function deleteTeam(id) {
     const t = coach.teams.find(x => x.id === id); if (!t) return;
-    if (prompt('Supprimer l’équipe « ' + t.name + ' » efface ses documents, la liste des joueurs et les conseils envoyés. Les joueurs gardent leurs données.\n\nPour confirmer, écris SUPPRIMER :') !== 'SUPPRIMER') return;
+    if (prompt(_t('Supprimer l’équipe « ') + t.name + _t(' » efface ses documents, la liste des joueurs et les conseils envoyés. Les joueurs gardent leurs données.\n\nPour confirmer, écris SUPPRIMER :')) !== 'SUPPRIMER') return;
     try {
       const docs = await CL.team.docs(id);
       const paths = docs.map(d => d.file_path).filter(Boolean);
       if (paths.length) await CL.team.removeFiles(paths).catch(() => {});
       await CL.team.deleteTeam(id);
       if (state.coach.teamId === id) state.coach.teamId = null;
-      save(); coach.loaded = false; await loadCoach(); toast('Équipe supprimée');
+      save(); coach.loaded = false; await loadCoach(); toast(_t('Équipe supprimée'));
     } catch (e) { toast(CL.message(e)); }
   }
 
@@ -2622,14 +2624,14 @@
       case 'c-player': openCoachPlayer(b.dataset.id); break;
       case 'c-send-note': await sendNote(); break;
       case 'c-del-note': {
-        if (!confirm('Supprimer ce conseil ? Le joueur ne le verra plus.')) break;
+        if (!confirm(_t('Supprimer ce conseil ? Le joueur ne le verra plus.'))) break;
         try { await CL.team.deleteNote(b.dataset.id); coach.notes[ui.cPlayer] = (coach.notes[ui.cPlayer] || []).filter(n => n.id !== b.dataset.id); render(); }
         catch (e) { toast(CL.message(e)); }
         break;
       }
       case 'c-remove': {
         const m = coach.members.find(x => x.user_id === b.dataset.id);
-        if (!m || !confirm('Retirer ' + (m.display_name || 'ce joueur') + ' de l’équipe ? Il ne verra plus les documents et tu ne verras plus son suivi.')) break;
+        if (!m || !confirm(_t('Retirer ') + (m.display_name || _t('ce joueur')) + _t(' de l’équipe ? Il ne verra plus les documents et tu ne verras plus son suivi.'))) break;
         try { await CL.team.removeMember(t.id, m.user_id); coach.members = coach.members.filter(x => x.user_id !== m.user_id); delete coach.progress[m.user_id]; ui.tab = 'c-team'; render(); }
         catch (e) { toast(CL.message(e)); }
         break;
@@ -2641,20 +2643,20 @@
       case 'c-doc-save': await saveDoc(); break;
       case 'c-doc-del': await deleteDoc(); break;
       case 'c-save-name': {
-        const n = (document.getElementById('cp-name').value || '').trim(); if (!n) return toast('Indique ton nom.');
+        const n = (document.getElementById('cp-name').value || '').trim(); if (!n) return toast(_t('Indique ton nom.'));
         state.coach.name = n; save();
-        try { await Promise.all(coach.teams.map(x => CL.team.renameTeam(x.id, { coach_name: n }))); toast('Enregistré ✓'); } catch (e) { toast(CL.message(e)); }
+        try { await Promise.all(coach.teams.map(x => CL.team.renameTeam(x.id, { coach_name: n }))); toast(_t('Enregistré ✓')); } catch (e) { toast(CL.message(e)); }
         break;
       }
       case 'c-rename': {
-        const x = coach.teams.find(y => y.id === b.dataset.id); const n = prompt('Nom de l’équipe :', x.name);
+        const x = coach.teams.find(y => y.id === b.dataset.id); const n = prompt(_t('Nom de l’équipe :'), x.name);
         if (!n || !n.trim()) break;
         try { await CL.team.renameTeam(x.id, { name: n.trim() }); x.name = n.trim(); render(); } catch (e) { toast(CL.message(e)); }
         break;
       }
       case 'c-new-code': {
-        if (!confirm('Créer un nouveau code ? L’ancien ne fonctionnera plus pour rejoindre l’équipe.')) break;
-        try { const c = await CL.team.newCode(b.dataset.id); const x = coach.teams.find(y => y.id === b.dataset.id); x.code = c; render(); toast('Nouveau code : ' + c); } catch (e) { toast(CL.message(e)); }
+        if (!confirm(_t('Créer un nouveau code ? L’ancien ne fonctionnera plus pour rejoindre l’équipe.'))) break;
+        try { const c = await CL.team.newCode(b.dataset.id); const x = coach.teams.find(y => y.id === b.dataset.id); x.code = c; render(); toast(_t('Nouveau code : ') + c); } catch (e) { toast(CL.message(e)); }
         break;
       }
       case 'c-del-team': await deleteTeam(b.dataset.id); break;
@@ -2705,12 +2707,12 @@
     n.hidden = !show;
     if (!show) return;
     const tabs = role() === 'coach'
-      ? [['c-team', '👥', 'Équipe'], ['c-docs', '📚', 'Documents'], ['c-profile', '👤', 'Profil']]
-      : [['today', '🏠', 'Accueil'], ['health', '🩹', 'Santé'], ['nutrition', '🍽️', 'Nutrition'], ['week', '🏋️', 'Programme'], ['profile', '👤', 'Profil']];
+      ? [['c-team', '👥', _t('Équipe')], ['c-docs', '📚', _t('Documents')], ['c-profile', '👤', _t('Profil')]]
+      : [['today', '🏠', _t('Accueil')], ['health', '🩹', _t('Santé')], ['nutrition', '🍽️', _t('Nutrition')], ['week', '🏋️', _t('Programme')], ['profile', '👤', _t('Profil')]];
     const me = role() === 'coach' ? 'c-profile' : 'profile';
     const parent = { settings: me, help: me, feedback: me, 'c-player': 'c-team', 'c-doc': 'c-docs', library: 'profile', track: 'week', team: 'week', injury: 'health', food: 'nutrition' }[ui.tab] || ui.tab;
     const unread = role() !== 'coach' && myNotes().some(x => !x.read_at);
-    n.innerHTML = tabs.map(([t, i, l]) => `<button data-tab="${t}" class="${t === parent ? 'on' : ''}" ${t === parent ? 'aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${RC.t(l)}${(t === 'team' || (t === 'week' && role() !== 'coach')) && unread ? '<i class="ndot" aria-label="message non lu"></i>' : ''}</button>`).join('');
+    n.innerHTML = tabs.map(([t, i, l]) => `<button data-tab="${t}" class="${t === parent ? 'on' : ''}" ${t === parent ? 'aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${RC.t(l)}${(t === 'team' || (t === 'week' && role() !== 'coach')) && unread ? '<i class="ndot" aria-label="' + h(_t('message non lu')) + '"></i>' : ''}</button>`).join('');
   }
 
   /* ================= ÉVÉNEMENTS ================= */
@@ -2739,7 +2741,7 @@
     else if (t.dataset.pz) { const d = t.closest('.pz'); d.classList.toggle('on', t.checked); d.querySelector('.pdetail').hidden = !t.checked; }
     else if (t.dataset.ciF) { ui.ci[t.dataset.ciF] = Number(t.value); }
     else if (t.dataset.ciPain) { ui.ci.pain[t.dataset.ciPain] = Number(t.value); }
-    else if (t.id === 'i-zone') { ui.injZone = t.value; const sel = document.getElementById('i-type'); sel.innerHTML = (RC.INJURY_TYPES[t.value] || []).map(x => opt(x, x)).join(''); }
+    else if (t.id === 'i-zone') { ui.injZone = t.value; const sel = document.getElementById('i-type'); sel.innerHTML = (RC.INJURY_TYPES[t.value] || []).map(x => opt(x, _t(x))).join(''); }
     else if (t.id === 'i-stage') { document.getElementById('i-stage-desc').textContent = RC.STAGE[t.value].desc; }
     else if (t.id === 't-test') { document.getElementById('t-proto').textContent = RC.TESTS.find(x => x.id === t.value).protocol; }
   });
@@ -2752,12 +2754,12 @@
     if (ct.dataset.inj && ['stage', 'advice', 'restrictions'].includes(ct.dataset.k)) {
       const inj = injById(ct.dataset.inj);
       if (inj && ui.tab === 'injury') {
-        injHistory(inj, ct.dataset.k === 'stage' ? 'Stade : ' + RC.STAGE[inj.stage].label : (ct.dataset.k === 'advice' ? 'Consignes : ' : 'Interdit : ') + (ct.value || '(effacé)'));
+        injHistory(inj, ct.dataset.k === 'stage' ? _t('Stade : ') + RC.STAGE[inj.stage].label : (ct.dataset.k === 'advice' ? _t('Consignes : ') : _t('Interdit : ')) + (ct.value || _t('(effacé)')));
         save(); if (ct.dataset.k === 'stage') render();
       }
       return;
     }
-    if (ct.dataset.injd === 'text' && ct.value.trim()) { const inj = injById(ui.injId); if (inj) { injHistory(inj, `Diagnostic (${whoLabel(inj.diag.by || 'medecin')}) : ${ct.value.trim()}`); save(); } return; }
+    if (ct.dataset.injd === 'text' && ct.value.trim()) { const inj = injById(ui.injId); if (inj) { injHistory(inj, `${_t('Diagnostic')} (${whoLabel(inj.diag.by || 'medecin')}) : ${ct.value.trim()}`); save(); } return; }
     if (ev.target.id === 'share-toggle') { setShareChoice(ev.target.checked); return; }
     if (ev.target.id === 'team-share') { setTeamShare(ev.target.checked); return; }
     if (ev.target.id === 'd-txt') {
@@ -2768,28 +2770,28 @@
     }
     if (ev.target.id === 'd-file') {
       const f = ev.target.files[0]; if (!f) return;
-      if (f.size > 10 * 1024 * 1024) { ev.target.value = ''; return toast('Fichier trop lourd (10 Mo maximum).'); }
+      if (f.size > 10 * 1024 * 1024) { ev.target.value = ''; return toast(_t('Fichier trop lourd (10 Mo maximum).')); }
       readDocForm(); ui.docFile = f; ui.docEdit.removeFile = false; render();
       return;
     }
     const pr = P().program;
     if (ev.target.id === 'pg-file') {
       const f = ev.target.files[0]; if (!f) return;
-      f.text().then(txt => { pr.text = txt; pr.kind = /\.csv$/i.test(f.name) || /;|\t/.test(txt.split('\n')[0]) ? 'csv' : 'text'; save(); render(); toast('Fichier chargé : cliquez sur Analyser'); });
+      f.text().then(txt => { pr.text = txt; pr.kind = /\.csv$/i.test(f.name) || /;|\t/.test(txt.split('\n')[0]) ? 'csv' : 'text'; save(); render(); toast(_t('Fichier chargé : cliquez sur Analyser')); });
     }
     if (ev.target.id === 'pg-att') {
       [...ev.target.files].forEach(f => {
         const id = uid();
         RC.files.put({ id, name: f.name, type: f.type, blob: f }).then(() => {
           pr.attachments.push({ id, name: f.name, type: f.type, size: f.size }); save(); render();
-        }).catch(() => toast('Impossible d’enregistrer le fichier.'));
+        }).catch(() => toast(_t('Impossible d’enregistrer le fichier.')));
       });
     }
     if (ev.target.id === 'import') {
       const f = ev.target.files[0]; if (!f) return;
       f.text().then(txt => {
-        try { const s = JSON.parse(txt); if (!s.profile) throw new Error('format'); state = s; save(); toast('Données importées'); render(); }
-        catch (e) { alert('Fichier invalide.'); }
+        try { const s = JSON.parse(txt); if (!s.profile) throw new Error('format'); state = s; save(); toast(_t('Données importées')); render(); }
+        catch (e) { alert(_t('Fichier invalide.')); }
       });
     }
   });
@@ -2807,12 +2809,12 @@
       case 'set-role': setRole(b.dataset.role); break;
       case 'switch-role': {
         const r = b.dataset.role;
-        if (!confirm(r === 'coach' ? 'Passer en mode préparateur physique ? Tes données de joueur sont gardées.' : 'Passer en mode joueur ? Tes équipes et documents restent en place.')) break;
+        if (!confirm(r === 'coach' ? _t('Passer en mode préparateur physique ? Tes données de joueur sont gardées.') : _t('Passer en mode joueur ? Tes équipes et documents restent en place.'))) break;
         setRole(r); if (r === 'player') refreshTeam(); break;
       }
       case 'team-join': joinTeam(); break;
       case 'team-leave': leaveTeam(); break;
-      case 'team-refresh': lastTeamPull = 0; refreshTeam().then(() => toast('À jour ✓')); break;
+      case 'team-refresh': lastTeamPull = 0; refreshTeam().then(() => toast(_t('À jour ✓'))); break;
       case 'notes-read': markNotesRead(); break;
       case 'doc-follow': { const d = teamCache.docs.find(x => x.id === b.dataset.id); if (d) followProgram(d); break; }
       case 'doc-unfollow': unfollowProgram(); break;
@@ -2825,7 +2827,7 @@
       case 'edit-step': ui.editing = true; ui.step = isNaN(b.dataset.step) ? STEPS.findIndex(x => x.id === b.dataset.step) : Number(b.dataset.step); render(); window.scrollTo(0, 0); break;
       case 'edit-done': { const err = validateStep(STEPS[ui.step].id); if (err) return toast(err); ui.editing = false; save(); render(); break; }
       case 'add-match': {
-        const date = document.getElementById('m-date').value; if (!date) return toast('Choisissez une date.');
+        const date = document.getElementById('m-date').value; if (!date) return toast(_t('Choisissez une date.'));
         p.matches.push({ id: uid(), date, type: document.getElementById('m-type').value, label: document.getElementById('m-label').value.trim(), tentative: document.getElementById('m-tent').checked });
         save(); render(); break;
       }
@@ -2833,10 +2835,10 @@
       case 'nutri': p.nutrition[b.dataset.id] = b.dataset.v === '1'; save(); render(); break;
       case 'add-inj': {
         const zone = document.getElementById('i-zone').value, note = document.getElementById('i-note');
-        const ni = { id: uid(), zone, side: document.getElementById('i-side').value, type: document.getElementById('i-type').value, stage: document.getElementById('i-stage').value, pain: Number(document.getElementById('i-pain').value) || 0, note: note ? note.value : '', since: D.today(), active: true, history: [{ date: D.today(), text: 'Blessure signalée' }] };
+        const ni = { id: uid(), zone, side: document.getElementById('i-side').value, type: document.getElementById('i-type').value, stage: document.getElementById('i-stage').value, pain: Number(document.getElementById('i-pain').value) || 0, note: note ? note.value : '', since: D.today(), active: true, history: [{ date: D.today(), text: _t('Blessure signalée') }] };
         p.injuries.push(ni);
         if (ui.ci && ui.tab === 'checkup') ui.ci.pain[ni.id] = ni.pain;
-        save(); render(); toast('Blessure ajoutée ✓ Ton programme est adapté.'); break;
+        save(); render(); toast(_t('Blessure ajoutée ✓ Ton programme est adapté.')); break;
       }
       case 'open-checkup': openCheckup(); break;
       case 'resume-checkup': ui.injFrom = null; RC.activeInjuries(p).forEach(i => { if (ui.ci.pain[i.id] == null) ui.ci.pain[i.id] = Number(i.pain) || 0; }); ui.tab = 'checkup'; render(); window.scrollTo(0, 0); break;
@@ -2847,19 +2849,19 @@
         ui.injId = b.dataset.id; ui.kxOpen = false; ui.kxFound = null; ui.modeEdit = false; ui.tab = 'injury'; render(); window.scrollTo(0, 0); break;
       }
       case 'add-appt': {
-        const date = document.getElementById('ap-date').value; if (!date) return toast('Choisis une date.');
-        if (date < D.today()) return toast('La date est déjà passée.');
+        const date = document.getElementById('ap-date').value; if (!date) return toast(_t('Choisis une date.'));
+        if (date < D.today()) return toast(_t('La date est déjà passée.'));
         const ij = document.getElementById('ap-inj');
         appts().push({ id: uid(), date, time: document.getElementById('ap-time').value, who: document.getElementById('ap-who').value, injId: ij ? ij.value : '', note: document.getElementById('ap-note').value.trim() });
-        const inj = ij && injById(ij.value); if (inj) injHistory(inj, 'RDV prévu : ' + apptLabel(appts()[appts().length - 1]));
-        save(); render(); toastAction('Rendez-vous ajouté ✓', 'Ajouter à l’agenda', () => { downloadIcs(appts()[appts().length - 1]); render(); }); break;
+        const inj = ij && injById(ij.value); if (inj) injHistory(inj, _t('RDV prévu : ') + apptLabel(appts()[appts().length - 1]));
+        save(); render(); toastAction(_t('Rendez-vous ajouté ✓'), _t('Ajouter à l’agenda'), () => { downloadIcs(appts()[appts().length - 1]); render(); }); break;
       }
       case 'appt-ics': { const a = appts().find(x => x.id === b.dataset.id); if (a) { downloadIcs(a); render(); } break;
       }
       case 'del-appt': {
         const a = appts().find(x => x.id === b.dataset.id); if (!a) break;
         P().appts = appts().filter(x => x !== a); save(); render();
-        toastUndo('Rendez-vous supprimé', () => { appts().push(a); save(); render(); }); break;
+        toastUndo(_t('Rendez-vous supprimé'), () => { appts().push(a); save(); render(); }); break;
       }
       case 'kx-scan': {
         const inj = injById(b.dataset.id); const ta = app.querySelector(`textarea[data-inj="${inj.id}"][data-k="advice"]`);
@@ -2875,31 +2877,31 @@
         const keep = ui.kxFound.filter((f, k) => { const c = app.querySelector(`[data-kxf="${k}"]`); return !c || c.checked; });
         const n = addFoundExos(inj, keep); ui.kxFound = null;
         save(); render(); document.getElementById('exos').scrollIntoView({ behavior: 'smooth' });
-        toast(n ? n + ' exercice' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' ✓' : 'Rien à ajouter'); break;
+        toast(n ? n + ' exercice' + (n > 1 ? 's' : '') + _t(' ajouté') + (n > 1 ? 's' : '') + ' ✓' : _t('Rien à ajouter')); break;
       }
       case 'kx-mode': {
         const inj = injById(b.dataset.id); inj.exoMode = b.dataset.m; ui.modeEdit = false;
         if (inj.exoMode === 'apart') (inj.exos || []).forEach(x => { if (x.freq === 'seance') x.freq = 'jour'; });
-        injHistory(inj, inj.exoMode === 'apart' ? 'Exos du kiné : mini-programme à part' : 'Exos du kiné : intégrés aux séances');
-        save(); render(); toast(inj.exoMode === 'apart' ? 'C’est noté : liste à cocher sur l’accueil ✓' : 'C’est noté : intégrés à tes séances ✓'); break;
+        injHistory(inj, inj.exoMode === 'apart' ? _t('Exos du kiné : mini-programme à part') : _t('Exos du kiné : intégrés aux séances'));
+        save(); render(); toast(inj.exoMode === 'apart' ? _t('C’est noté : liste à cocher sur l’accueil ✓') : _t('C’est noté : intégrés à tes séances ✓')); break;
       }
       case 'kx-mode-edit': ui.modeEdit = true; render(); break;
       case 'add-kx': {
         const inj = injById(b.dataset.id), name = document.getElementById('kx-name').value.trim();
-        if (!name) return toast('Indique le nom de l’exercice.');
+        if (!name) return toast(_t('Indique le nom de l’exercice.'));
         inj.exos = inj.exos || [];
         inj.exos.push({ id: uid(), name, dose: document.getElementById('kx-dose').value.trim(), freq: document.getElementById('kx-freq').value, note: document.getElementById('kx-note').value.trim() });
-        injHistory(inj, 'Exercice du kiné ajouté : ' + name);
+        injHistory(inj, _t('Exercice du kiné ajouté : ') + name);
         ui.kxOpen = true; save(); render();
-        if (inj.exoMode) { document.getElementById('kx-name').focus(); toast('Exercice ajouté ✓'); } else document.getElementById('exos').scrollIntoView(); break;
+        if (inj.exoMode) { document.getElementById('kx-name').focus(); toast(_t('Exercice ajouté ✓')); } else document.getElementById('exos').scrollIntoView(); break;
       }
       case 'del-kx': {
         const inj = injById(b.dataset.inj), x = (inj.exos || []).find(e => e.id === b.dataset.id); if (!x) break;
         inj.exos = inj.exos.filter(e => e !== x); save(); render();
-        toastUndo('Exercice supprimé', () => { inj.exos.push(x); save(); render(); }); break;
+        toastUndo(_t('Exercice supprimé'), () => { inj.exos.push(x); save(); render(); }); break;
       }
-      case 'toggle-inj': { const i = p.injuries.find(x => x.id === b.dataset.id); i.active = i.active === false; injHistory(i, i.active ? 'Blessure revenue' : 'Guérie'); save(); render(); toast(i.active ? 'Blessure réactivée' : 'Guérie 💪 Le programme redevient complet.'); break; }
-      case 'del-inj': if (confirm('Supprimer cette blessure et tout son suivi ?')) { p.injuries = p.injuries.filter(x => x.id !== b.dataset.id); if (ui.tab === 'injury') ui.tab = 'health'; save(); render(); } break;
+      case 'toggle-inj': { const i = p.injuries.find(x => x.id === b.dataset.id); i.active = i.active === false; injHistory(i, i.active ? _t('Blessure revenue') : _t('Guérie')); save(); render(); toast(i.active ? _t('Blessure réactivée') : _t('Guérie 💪 Le programme redevient complet.')); break; }
+      case 'del-inj': if (confirm(_t('Supprimer cette blessure et tout son suivi ?'))) { p.injuries = p.injuries.filter(x => x.id !== b.dataset.id); if (ui.tab === 'injury') ui.tab = 'health'; save(); render(); } break;
       case 'ci': ui.ci[b.dataset.k] = Number(b.dataset.v); b.parentNode.querySelectorAll('.dot').forEach(d => d.classList.toggle('on', d === b)); break;
       case 'edit-ci': openCheckup(); break;
       case 'open-session': openSession(b.dataset.date, b.dataset.type); break;
@@ -2923,24 +2925,24 @@
       case 'prod-find': openProducts(b.dataset.meal, 'find'); break;
       case 'dish-list': openProducts(b.dataset.meal, 'dishes'); break;
       case 'dish-save': openProducts(b.dataset.meal, 'dish-edit', { draft: { name: '', text: dayMeals(ui.foodDate || D.today())[b.dataset.meal] || '', fromMeal: true } }); break;
-      case 'usual-add': appendToMeal(b.dataset.meal, b.dataset.raw); render(); toast(`${b.dataset.raw} ajouté`); break;
+      case 'usual-add': appendToMeal(b.dataset.meal, b.dataset.raw); render(); toast(`${b.dataset.raw} ${_t('ajouté')}`); break;
       case 'open-food': ui.foodDate = b.dataset.date || D.today(); ui.back = ui.tab; ui.tab = 'food'; render(); window.scrollTo(0, 0); break;
       case 'food-day': { const d = D.add(ui.foodDate || D.today(), Number(b.dataset.d)); if (d > D.today()) break; ui.foodDate = d; render(); break; }
       case 'save-debrief': saveDebrief(); break;
       case 'flag-to-inj': {
         const f = RC.activeInjuries(p).find(x => x.id === b.dataset.id); if (!f) break;
-        p.injuries.push({ id: uid(), zone: f.zone, side: f.side, type: 'Douleur non diagnostiquée', stage: f.stage, pain: f.pain, note: 'Signalée dans un bilan le ' + f.since, since: f.since, active: true, history: [{ date: D.today(), text: 'Déclarée à partir d’une douleur signalée le ' + f.since }] });
-        save(); render(); toast('Blessure ajoutée. Mets-la à jour dans Santé après l’avis médical.'); break;
+        p.injuries.push({ id: uid(), zone: f.zone, side: f.side, type: _t('Douleur non diagnostiquée'), stage: f.stage, pain: f.pain, note: _t('Signalée dans un bilan le ') + f.since, since: f.since, active: true, history: [{ date: D.today(), text: _t('Déclarée à partir d’une douleur signalée le ') + f.since }] });
+        save(); render(); toast(_t('Blessure ajoutée. Mets-la à jour dans Santé après l’avis médical.')); break;
       }
       case 'wk': ui.weekOffset += Number(b.dataset.d); render(); break;
       case 'add-test': {
-        const v = Number(document.getElementById('t-val').value); if (!v) return toast('Entrez un résultat.');
+        const v = Number(document.getElementById('t-val').value); if (!v) return toast(_t('Entrez un résultat.'));
         const test = document.getElementById('t-test').value;
         state.tests.push({ id: uid(), test, value: v, date: document.getElementById('t-date').value || D.today() });
         if (['squat', 'bench', 'deadlift'].includes(test)) p.maxes[test] = v;
         if (test === 'pullups') p.maxes.pullups = v;
         if (test === 'poids') p.weight = v;
-        save(); render(); toast('Test enregistré'); break;
+        save(); render(); toast(_t('Test enregistré')); break;
       }
       case 'library': ui.tab = 'library'; render(); window.scrollTo(0, 0); break;
       case 'libcat': ui.libCat = b.dataset.c; render(); break;
@@ -2954,18 +2956,18 @@
       case 'pg-has': p.program.has = b.dataset.v === '1'; if (!p.program.has) p.program.active = false; save(); render(); break;
       case 'pg-parse': {
         const ta = document.getElementById('pg-text'); p.program.text = ta.value;
-        if (!p.program.text.trim()) return toast('Collez ou chargez un programme.');
+        if (!p.program.text.trim()) return toast(_t('Collez ou chargez un programme.'));
         p.program.kind = document.getElementById('pg-csv').checked ? 'csv' : 'text';
         const r = RC.parseProgram(p.program.text, p.program.kind);
-        if (!r.sessions.length) return toast('Aucune séance trouvée. Vérifiez le format.');
+        if (!r.sessions.length) return toast(_t('Aucune séance trouvée. Vérifiez le format.'));
         Object.assign(p.program, { sessions: r.sessions, weeks: r.weeks, active: true, startDate: document.getElementById('pg-start').value || D.today(), source: null });
         delete p.programBackup;
-        save(); render(); toast(r.sessions.length + ' séance(s) importée(s)'); break;
+        save(); render(); toast(r.sessions.length + _t(' séance(s) importée(s)')); break;
       }
       case 'pg-toggle': p.program.active = !p.program.active; save(); render(); break;
       case 'pg-view': RC.files.get(b.dataset.id).then(f => { if (f) window.open(URL.createObjectURL(f.blob), '_blank'); }); break;
       case 'pg-del-att': RC.files.del(b.dataset.id); p.program.attachments = p.program.attachments.filter(a => a.id !== b.dataset.id); save(); render(); break;
-      case 'reset': if (confirm('Effacer toutes les données ? Cette action est définitive.')) { localStorage.removeItem(STORAGE_NAME); state = load(); clearTeamData(); ui.step = 0; ui.tab = 'today'; render(); } break;
+      case 'reset': if (confirm(_t('Effacer toutes les données ? Cette action est définitive.'))) { localStorage.removeItem(STORAGE_NAME); state = load(); clearTeamData(); ui.step = 0; ui.tab = 'today'; render(); } break;
     }
   });
 
@@ -2985,7 +2987,7 @@
       try { r = await CL.auth.handleRedirect(); } catch (e) { r = { error: CL.message(e) }; }
       if (r && r.error) { ui.auth = 'login'; ui.authMsg = r.error; }
       else if (r && r.type === 'recovery') ui.auth = 'reset';
-      else if (r && CL.user) { render(); await afterSignIn(); toast('Adresse e-mail confirmée ✓'); return; }
+      else if (r && CL.user) { render(); await afterSignIn(); toast(_t('Adresse e-mail confirmée ✓')); return; }
     }
     render();
     if (CL.enabled && CL.user && ui.auth !== 'reset') afterSignIn();

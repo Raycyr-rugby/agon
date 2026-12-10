@@ -3,6 +3,7 @@
  * - Mot de passe oublié : e-mail avec un lien qui rouvre l'app sur l'écran « nouveau mot de passe ».
  * - Données : une ligne par utilisateur (table user_state), protégée par les règles d'accès du serveur. */
 (function () {
+  const _t = window.RC && window.RC.t ? window.RC.t : (x => x); // traduction (js/i18n.js)
   const RC = window.RC = window.RC || {};
   const CFG = window.AGON_CONFIG || {};
   const enabled = !!(CFG.supabaseUrl && CFG.supabaseKey);
@@ -26,22 +27,22 @@
   // Erreurs du serveur traduites pour l'utilisateur.
   function message(err) {
     const m = String((err && err.message) || '').toLowerCase(), c = String((err && err.code) || '');
-    if (err && err.offline) return 'Pas de connexion internet. Réessaie quand tu es connecté.';
-    if (c === 'invalid_credentials' || m.includes('invalid login')) return 'E-mail ou mot de passe incorrect.';
-    if (c === 'email_not_confirmed' || m.includes('not confirmed')) return 'Confirme d’abord ton adresse e-mail avec le lien reçu par e-mail.';
-    if (c === 'user_already_exists' || m.includes('already registered')) return 'Un compte existe déjà avec cet e-mail. Connecte-toi ou utilise « Mot de passe oublié ».';
-    if (c === 'weak_password' || m.includes('password should')) return 'Mot de passe trop faible : 8 caractères minimum, avec des lettres et des chiffres.';
-    if (c === 'same_password') return 'Le nouveau mot de passe doit être différent de l’ancien.';
-    if (c === 'email_address_invalid' || m.includes('invalid email') || m.includes('unable to validate email')) return 'Adresse e-mail invalide.';
-    if (m.includes('team_not_found')) return 'Code d’équipe inconnu. Vérifie-le auprès de ton préparateur physique.';
-    if (m.includes('own_team')) return 'Ta base Supabase n’est pas à jour : relance le fichier supabase/schema.sql (voir SUPABASE.md).';
-    if (m.includes('too many teams')) return 'Maximum 10 équipes par préparateur.';
-    if (c === '42501' || m.includes('row-level security')) return 'Action non autorisée.';
-    if (m.includes('payload too large') || m.includes('exceeded the maximum')) return 'Fichier trop lourd (10 Mo maximum).';
-    if (m.includes('mime type') || m.includes('invalid_mime')) return 'Type de fichier refusé : PDF, photo (JPG, PNG) ou texte.';
-    if ((err && err.status === 429) || c.includes('rate_limit')) return 'Trop de tentatives ou d’e-mails envoyés. Réessaie dans quelques minutes.';
-    if (err && (err.status === 401 || err.status === 403)) return 'Session expirée. Reconnecte-toi.';
-    return 'Erreur du serveur' + (err && err.message ? ' : ' + err.message : '.');
+    if (err && err.offline) return _t('Pas de connexion internet. Réessaie quand tu es connecté.');
+    if (c === 'invalid_credentials' || m.includes('invalid login')) return _t('E-mail ou mot de passe incorrect.');
+    if (c === 'email_not_confirmed' || m.includes('not confirmed')) return _t('Confirme d’abord ton adresse e-mail avec le lien reçu par e-mail.');
+    if (c === 'user_already_exists' || m.includes('already registered')) return _t('Un compte existe déjà avec cet e-mail. Connecte-toi ou utilise « Mot de passe oublié ».');
+    if (c === 'weak_password' || m.includes('password should')) return _t('Mot de passe trop faible : 8 caractères minimum, avec des lettres et des chiffres.');
+    if (c === 'same_password') return _t('Le nouveau mot de passe doit être différent de l’ancien.');
+    if (c === 'email_address_invalid' || m.includes('invalid email') || m.includes('unable to validate email')) return _t('Adresse e-mail invalide.');
+    if (m.includes('team_not_found')) return _t('Code d’équipe inconnu. Vérifie-le auprès de ton préparateur physique.');
+    if (m.includes('own_team')) return _t('Ta base Supabase n’est pas à jour : relance le fichier supabase/schema.sql (voir SUPABASE.md).');
+    if (m.includes('too many teams')) return _t('Maximum 10 équipes par préparateur.');
+    if (c === '42501' || m.includes('row-level security')) return _t('Action non autorisée.');
+    if (m.includes('payload too large') || m.includes('exceeded the maximum')) return _t('Fichier trop lourd (10 Mo maximum).');
+    if (m.includes('mime type') || m.includes('invalid_mime')) return _t('Type de fichier refusé : PDF, photo (JPG, PNG) ou texte.');
+    if ((err && err.status === 429) || c.includes('rate_limit')) return _t('Trop de tentatives ou d’e-mails envoyés. Réessaie dans quelques minutes.');
+    if (err && (err.status === 401 || err.status === 403)) return _t('Session expirée. Reconnecte-toi.');
+    return _t('Erreur du serveur') + (err && err.message ? ' : ' + err.message : '.');
   }
 
   async function call(path, opts) {
@@ -114,7 +115,7 @@
       const q = new URLSearchParams(location.search);
       const clean = () => history.replaceState(null, '', location.pathname);
       const errDesc = h.get('error_description') || q.get('error_description');
-      if (errDesc) { clean(); return { error: errDesc.includes('expired') || errDesc.includes('invalid') ? 'Ce lien a expiré ou a déjà été utilisé. Demande un nouvel e-mail.' : errDesc }; }
+      if (errDesc) { clean(); return { error: errDesc.includes('expired') || errDesc.includes('invalid') ? _t('Ce lien a expiré ou a déjà été utilisé. Demande un nouvel e-mail.') : errDesc }; }
       if (!h.get('access_token')) return null;
       const type = h.get('type');
       storeSession(fromTokens({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: h.get('expires_at'), expires_in: h.get('expires_in') }));

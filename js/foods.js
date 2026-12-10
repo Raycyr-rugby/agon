@@ -2,6 +2,7 @@
  * Valeurs moyennes pour 100 g (énergie kcal, protéines, glucides, lipides), d'après les tables de
  * composition usuelles (Ciqual). Ce sont des estimations : les recettes et les marques varient. */
 (function () {
+  const _t = window.RC && window.RC.t ? window.RC.t : (x => x); // traduction (js/i18n.js)
   const RC = window.RC = window.RC || {};
 
   // F(alias principal | autres alias, kcal, prot, gluc, lip, portion en g, pièce en g, unités propres)
@@ -352,10 +353,10 @@
     return t;
   }
 
-  const MEALS = [['pdj', 'Petit-déjeuner', '2 tranches de pain complet, beurre, confiture, 1 yaourt, café'],
-    ['dej', 'Déjeuner', '200 g de riz, 1 filet de poulet, légumes, 1 cs d’huile'],
-    ['snack', 'Collation', '1 banane, 1 poignée d’amandes'],
-    ['diner', 'Dîner', 'pâtes bolognaise, salade, 1 pomme']];
+  const MEALS = [['pdj', _t('Petit-déjeuner'), _t('2 tranches de pain complet, beurre, confiture, 1 yaourt, café')],
+    ['dej', _t('Déjeuner'), _t('200 g de riz, 1 filet de poulet, légumes, 1 cs d’huile')],
+    ['snack', _t('Collation'), _t('1 banane, 1 poignée d’amandes')],
+    ['diner', _t('Dîner'), _t('pâtes bolognaise, salade, 1 pomme')]];
 
   // Besoins estimés du jour : Mifflin-St Jeor × niveau d'activité selon le type de journée.
   function targets(profile, dayType) {
@@ -379,14 +380,14 @@
     if (!t.kcal) return out;
     const fmt = n => String(Math.round(n));
     if (t.p < tg.p[0]) out.push(complete
-      ? { icon: '🍗', title: `Il manque ${fmt(tg.p[0] - t.p)} g de protéines`, text: 'Ajoute par exemple un skyr (16 g), 2 œufs (14 g) ou 100 g de poulet (30 g).', tone: 'bad' }
-      : { icon: '🍗', title: `Encore ${fmt(tg.p[0] - t.p)} g de protéines`, text: `Objectif : ${tg.p[0]} g aujourd’hui.`, tone: 'warn' });
-    if (mealsP) { const low = mealsP.filter(m => m.p > 0 && m.p < 20).map(m => m.label.toLowerCase()); if (low.length) out.push({ icon: '🍽️', title: `Repas léger en protéines : ${low.join(', ')}`, text: 'Moins de 20 g. 20 à 40 g par repas principal aident la récupération musculaire.', tone: 'warn' }); }
-    if (dayType !== 'repos' && t.c < tg.c[0] && complete) out.push({ icon: '🍚', title: 'Pas assez de glucides', text: `${t.c} g pour ${tg.c[0]}-${tg.c[1]} g conseillés un jour d’entraînement ou de match. Les glucides alimentent les sprints et la récupération (riz, pâtes, pain, pommes de terre, fruits).`, tone: 'bad' });
-    if (complete && t.kcal < tg.kcal[0] * 0.85) out.push({ icon: '🔋', title: 'Énergie trop basse', text: `Environ ${t.kcal} kcal pour un besoin estimé de ${tg.kcal[0]}-${tg.kcal[1]} kcal. Manger trop peu de façon répétée fatigue, ralentit la récupération et augmente le risque de blessure. Si ce n’est pas voulu, ajoute une collation.`, tone: 'bad' });
-    if (complete && t.kcal > tg.kcal[1] * 1.15) out.push({ icon: '📈', title: 'Énergie au-dessus du besoin', text: `Environ ${t.kcal} kcal pour ${tg.kcal[0]}-${tg.kcal[1]} kcal estimées. Normal de temps en temps ; à surveiller si ton objectif est de perdre du poids.`, tone: 'warn' });
-    if (t.kcal > 600 && t.f * 9 / t.kcal > 0.4) out.push({ icon: '🧈', title: 'Beaucoup de graisses', text: 'Plus de 40 % de l’énergie vient des graisses. Remplace une partie (fritures, sauces, charcuterie) par des féculents ou des protéines maigres.', tone: 'warn' });
-    if (complete && !out.length) out.push({ icon: '✅', title: 'Journée équilibrée', text: 'Tes apports correspondent à tes besoins. Continue comme ça.', tone: 'ok' });
+      ? { icon: '🍗', title: `${_t('Il manque')} ${fmt(tg.p[0] - t.p)} ${_t('g de protéines')}`, text: _t('Ajoute par exemple un skyr (16 g), 2 œufs (14 g) ou 100 g de poulet (30 g).'), tone: 'bad' }
+      : { icon: '🍗', title: `${_t('Encore')} ${fmt(tg.p[0] - t.p)} ${_t('g de protéines')}`, text: `${_t('Objectif :')} ${tg.p[0]} ${_t('g aujourd’hui.')}`, tone: 'warn' });
+    if (mealsP) { const low = mealsP.filter(m => m.p > 0 && m.p < 20).map(m => m.label.toLowerCase()); if (low.length) out.push({ icon: '🍽️', title: `${_t('Repas léger en protéines :')} ${low.join(', ')}`, text: _t('Moins de 20 g. 20 à 40 g par repas principal aident la récupération musculaire.'), tone: 'warn' }); }
+    if (dayType !== 'repos' && t.c < tg.c[0] && complete) out.push({ icon: '🍚', title: _t('Pas assez de glucides'), text: `${t.c} ${_t('g pour')} ${tg.c[0]}-${tg.c[1]} ${_t('g conseillés un jour d’entraînement ou de match. Les glucides alimentent les sprints et la récupération (riz, pâtes, pain, pommes de terre, fruits).')}`, tone: 'bad' });
+    if (complete && t.kcal < tg.kcal[0] * 0.85) out.push({ icon: '🔋', title: _t('Énergie trop basse'), text: `${_t('Environ')} ${t.kcal} ${_t('kcal pour un besoin estimé de')} ${tg.kcal[0]}-${tg.kcal[1]} ${_t('kcal. Manger trop peu de façon répétée fatigue, ralentit la récupération et augmente le risque de blessure. Si ce n’est pas voulu, ajoute une collation.')}`, tone: 'bad' });
+    if (complete && t.kcal > tg.kcal[1] * 1.15) out.push({ icon: '📈', title: _t('Énergie au-dessus du besoin'), text: `${_t('Environ')} ${t.kcal} ${_t('kcal pour')} ${tg.kcal[0]}-${tg.kcal[1]} ${_t('kcal estimées. Normal de temps en temps ; à surveiller si ton objectif est de perdre du poids.')}`, tone: 'warn' });
+    if (t.kcal > 600 && t.f * 9 / t.kcal > 0.4) out.push({ icon: '🧈', title: _t('Beaucoup de graisses'), text: _t('Plus de 40 % de l’énergie vient des graisses. Remplace une partie (fritures, sauces, charcuterie) par des féculents ou des protéines maigres.'), tone: 'warn' });
+    if (complete && !out.length) out.push({ icon: '✅', title: _t('Journée équilibrée'), text: _t('Tes apports correspondent à tes besoins. Continue comme ça.'), tone: 'ok' });
     return out;
   }
 
