@@ -219,9 +219,11 @@
       let line = raw.replace(/^\s*([-*–·]|\d+[.)])\s*/, '').trim();
       if (!line) return;
       let dose = '', freq = '';
-      const d = line.match(/(\d+)\s*(?:séries?\s*(?:de)?\s*)?[x×*]\s*(\d+(?:\s*-\s*\d+)?)\s*(s\b|sec\w*|secondes?|min\w*|rép\w*|reps?|m\b)?/i);
+      // Dosage : « 3x12 », « 3 × 30 s », « 3 séries de 12 », « 3 sets of 12 », « 3 sets x 10 reps ».
+      const d = line.match(/(\d+)\s*(?:(?:séries?|sets?)\s*(?:de|of)?\s*)?(?:[x×*]|(?<=(?:séries?|sets?)\s*(?:de|of)?\s*))\s*(\d+(?:\s*-\s*\d+)?)\s*(s\b|sec\w*|secondes?|min\w*|rép\w*|reps?|m\b)?/i);
       if (d) { const u = (d[3] || '').toLowerCase(); dose = `${d[1]} × ${d[2].replace(/\s/g, '')}${/^(s|sec)/.test(u) ? ' s' : /^min/.test(u) ? ' min' : /^m$/.test(u) ? ' m' : ''}`; line = line.replace(d[0], ' '); }
-      const f = line.match(/(tous les jours|chaque jour|quotidien\w*|1\s*(?:x|fois)\s*par\s*jour|matin et soir|2\s*(?:x|fois)\s*par\s*jour)|([2-5])\s*(?:x|fois)\s*(?:par|\/|une|la)?\s*sem\w*|(à|a) chaque (séance|entraînement|entrainement)/i);
+      // Fréquence, en français ou en anglais : « tous les jours », « daily », « 3 fois par semaine », « 3x a week », « à chaque séance », « every session ».
+      const f = line.match(/(tous les jours|chaque jour|quotidien\w*|1\s*(?:x|fois)\s*par\s*jour|matin et soir|2\s*(?:x|fois)\s*par\s*jour|every\s*day|each\s*day|daily|once\s*a\s*day|twice\s*a\s*day|morning\s*and\s*(?:evening|night)|[12]\s*(?:x|times?)\s*(?:a|per|\/)\s*day)|([2-5])\s*(?:x|fois|times?)\s*(?:par|\/|une|la|a|per)?\s*(?:sem\w*|week\w*|wk)|(?:(?:à|a) chaque (?:séance|entraînement|entrainement)|(?:at\s*)?(?:every|each)\s*(?:session|training|workout))/i);
       if (f) { freq = f[1] ? 'jour' : f[2] ? f[2] : 'seance'; line = line.replace(f[0], ' '); }
       if (!dose && !freq) return;
       const name = line.replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s:,.\-–]+|[\s:,.\-–]+$/g, '').trim();

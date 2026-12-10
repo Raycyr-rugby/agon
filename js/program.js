@@ -99,8 +99,9 @@
     let line = raw.replace(/^\s*([-•*·]|\d+[.)]|[a-z]\d?\))\s*/i, '').trim();
     if (!line) return null;
     const item = { raw: line, name: line, sets: null, reps: null, load: null, unit: null, note: '' };
-    let m = line.match(/(\d+)\s*[x×*]\s*(\d+(?:\s*[-–à]\s*\d+)?\s*(?:s|sec|min|m|rep\w*)?\b)/i)
-      || line.match(/(\d+)\s*s[ée]ries?\s*de\s*(\d+(?:\s*[-–à]\s*\d+)?\s*(?:s|sec|min|m|rep\w*)?)/i);
+    // « 4x6 », « 4 × 6-8 », « 4 séries de 6 », « 4 sets of 6 », « 4 sets x 6 reps », « 3x8 to 10 ».
+    let m = line.match(/(\d+)\s*(?:sets?\s*)?[x×*]\s*(\d+(?:\s*(?:[-–à]|to)\s*\d+)?\s*(?:s|sec|min|m|rep\w*)?\b)/i)
+      || line.match(/(\d+)\s*(?:s[ée]ries?\s*de|sets?\s*of)\s*(\d+(?:\s*(?:[-–à]|to)\s*\d+)?\s*(?:s|sec|min|m|rep\w*)?)/i);
     if (m) {
       item.sets = Number(m[1]); item.reps = m[2].replace(/\s+/g, ' ').trim();
       item.name = line.slice(0, m.index).replace(/[:\-–|]+\s*$/, '').trim();
@@ -109,7 +110,7 @@
       const c = line.split(/\s*[:|]\s*/);
       item.name = c[0]; item.note = c.slice(1).join(' : ');
     }
-    const l = (item.note || '').match(/(?:@|à|a)\s*(\d+(?:[.,]\d+)?)\s*(kg|%)?/i) || (item.note || '').match(/(\d+(?:[.,]\d+)?)\s*(kg|%)/i);
+    const l = (item.note || '').match(/(?:@|à|a|at)\s*(\d+(?:[.,]\d+)?)\s*(kg|%)?/i) || (item.note || '').match(/(\d+(?:[.,]\d+)?)\s*(kg|%)/i);
     if (l) { item.load = Number(l[1].replace(',', '.')); item.unit = (l[2] || 'kg').toLowerCase(); }
     const rpe = (item.note || '').match(/rpe\s*(\d+(?:[.,]5)?)/i);
     if (rpe) item.rpe = Number(rpe[1].replace(',', '.'));

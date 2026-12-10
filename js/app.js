@@ -263,7 +263,7 @@
 
   async function deleteAccount() {
     const ok = prompt(_t('Supprimer le compte efface toutes tes données (compte, téléphone et données partagées). Cette action est définitive.\n\nPour confirmer, écris SUPPRIMER :'));
-    if (ok !== 'SUPPRIMER') return;
+    if (!['SUPPRIMER', 'DELETE'].includes(String(ok || '').trim().toUpperCase())) return; // mot de confirmation : français ou anglais
     if (role() === 'coach' || (state.coach && state.coach.teamId)) await removeCoachFiles();
     try { await CL.data.deleteAccount(); }
     catch (e) { toast(CL.message(e)); return; }
@@ -1607,7 +1607,7 @@
         <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 ${_t('Scanner')}</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 ${_t('Chercher')}</button><button class="btn secondary small" data-action="dish-list" data-meal="${k}">⭐ ${_t('Plats')}</button></div>
         <div id="meal-res-${k}">${mealResult(FD.parseMeal(m[k]), k)}</div></div>`).join('')}
       <div class="card"><h2>${_t('Total de la journée')}</h2><div id="food-total">${foodTotalHtml(date)}</div></div>
-      <details class="card"><summary>${_t('Aliments reconnus')} (${FD.FOODS.length})</summary><p class="small muted">${FD.FOODS.map(f => h(f.name)).join(' · ')}</p>
+      <details class="card"><summary>${_t('Aliments reconnus')} (${FD.FOODS.length})</summary><p class="small muted">${FD.FOODS.map(f => h(FD.label(f))).join(' · ')}</p>
         <p class="hint">${_t('Unités comprises : g, kg, ml, cl, dl, l, cs (cuillère à soupe), cc (cuillère à café), tranche, bol, verre, tasse, assiette, poignée, portion, pot, part, pièce, carré, boule, dose, canette, bouteille. « petit » et « grand / gros » ajustent la portion.')}</p></details>
       <button class="btn secondary" data-action="back">← ${_t('Retour')}</button>`;
   }
@@ -2590,7 +2590,7 @@
 
   async function deleteTeam(id) {
     const t = coach.teams.find(x => x.id === id); if (!t) return;
-    if (prompt(_t('Supprimer l’équipe « ') + t.name + _t(' » efface ses documents, la liste des joueurs et les conseils envoyés. Les joueurs gardent leurs données.\n\nPour confirmer, écris SUPPRIMER :')) !== 'SUPPRIMER') return;
+    if (!['SUPPRIMER', 'DELETE'].includes(String(prompt(_t('Supprimer l’équipe « ') + t.name + _t(' » efface ses documents, la liste des joueurs et les conseils envoyés. Les joueurs gardent leurs données.\n\nPour confirmer, écris SUPPRIMER :')) || '').trim().toUpperCase())) return;
     try {
       const docs = await CL.team.docs(id);
       const paths = docs.map(d => d.file_path).filter(Boolean);
