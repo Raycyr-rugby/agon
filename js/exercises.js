@@ -319,6 +319,11 @@
   E('ham_slider', 'Glissés ischios (sliders)', 'reeducation', ['aucun'], { h: 2 },
     'En pont, talons sur des serviettes, allonger les jambes lentement puis revenir.', ['Bassin haut', 'Descente lente'], 'Étape avant le Nordic.', { video: 'slider hamstring curl' });
 
+  /* Photos (img/exos/<id>_0.webp = départ, _1 = arrivée), issues de Free Exercise DB (domaine public).
+   * Les exercices absents de cette banque (spécifiques rugby / kiné) affichent une icône de catégorie. */
+  const PHOTOS = new Set('accel_10,accel_20,back_squat,balance_sl,band_pull_apart,band_pullup,band_walk,bench,bike_int,bounds,box_jump,broad_jump,cable_row,calf_iso,calf_raise_sl,chinup,cmj,cod_505,db_bench,db_row,dead_bug,easy_bike,er_band_side,er_sidelying,face_pull,floor_press,flying_20,foam_roll,front_squat,goblet_squat,ham_iso_bridge,ham_slider,hang_power_clean,hip_thrust,ift_3015,incline_db,inverted_row,kb_swing,landing_drill,lat_pulldown,leg_press,mb_chest_pass,mb_rot_throw,mb_slam,mobility_flow,neck_iso_band,neck_iso_manual,neck_mob,nordic,ohp,pallof,plyo_pushup,pogo,pullup,pushup,ramp_bas,ramp_haut,ramp_vitesse,rdl,rfess,rfess_pdc,rhie,rower_int,rsa,shrug,side_plank,sidestep,sl_glute_bridge,sl_hop_stick,sl_rdl,sl_squat_box,sled_push,soleus_raise,step_up,suitcase_carry,tempo_runs,trap_bar_dl'.split(','));
+  L.forEach(e => { if (PHOTOS.has(e.id)) e.img = ['img/exos/' + e.id + '_0.webp', 'img/exos/' + e.id + '_1.webp']; });
+
   const BY_ID = {};
   L.forEach(e => { BY_ID[e.id] = e; });
   window.RC = window.RC || {};
