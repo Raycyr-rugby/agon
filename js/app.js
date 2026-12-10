@@ -699,7 +699,7 @@
       ${missingDebriefs()}
       <section class="card"><h2>🏋️ Au programme aujourd’hui</h2>${todayHtml}${swap}<button class="link more" data-action="tab" data-tab="week">Voir la semaine →</button></section>
       ${health}
-      <section class="card"><h2>🍽️ Nutrition · ${dtLabel}</h2><p class="small">${h(n.protein)}</p>${foodSummary(today)}
+      <section class="card"><h2>🍽️ Nutrition · ${dtLabel}</h2>${foodSummary(today) || facts([['🍗', 'Protéines visées', h(n.protG[0] + '-' + n.protG[1]) + ' g', 'sky']])}
         <div class="row"><button class="btn secondary" data-action="open-food" data-date="${today}">Noter mes repas</button></div>
         <button class="link more" data-action="tab" data-tab="nutrition">Conseils nutrition →</button></section>`;
   }
@@ -919,10 +919,19 @@
     const inj = declared(), healed = P().injuries.filter(i => i.active === false);
     const flags = (P().flags || []).filter(f => f.until >= D.today());
     const todo = kineChecklist(D.today());
+    const r = RC.readiness(state.wellness[D.today()]), next = upcomingAppts()[0], kx = kineTodo(D.today());
+    const kxLeft = kx.filter(x => !x.done).length;
+    const summary = facts([
+      ['💚', 'Forme du jour', r ? h(r.score) + ' / 100' : '—', r ? { bon: 'green', moyen: 'gold', bas: 'red' }[r.level] : '', r ? '' : 'Fais ton check-up'],
+      ['🩹', 'Blessures en cours', h(inj.length), inj.length ? 'red' : 'green'],
+      ['📅', 'Prochain rendez-vous', next ? h(shortDate(next.date)) : 'aucun', next ? 'sky' : '', next ? whoLabel(next.who) + (next.time ? ' à ' + next.time.replace(':', ' h ') : '') : ''],
+      ...(kx.length ? [['📝', 'Exos du kiné restants', h(kxLeft) + ' / ' + kx.length, kxLeft ? 'gold' : 'green']] : []),
+    ]);
     return `<header class="top"><h1>Santé</h1><p class="muted small">Forme, blessures, rendez-vous et exos du kiné</p></header>
       ${flashCard()}
       ${checkupCard()}
       ${injuryAlerts()}
+      <section class="card"><h2>🩺 En bref</h2>${summary}</section>
       <section class="card"><h2>🩹 Mes blessures</h2>
         <ul class="list">${inj.map(injuryRow).join('')}${flags.map(f => `<li><span><b>${h(RC.injLabel(f))}</b><br><span class="small muted">Zone ménagée jusqu’au ${h(D.nice(f.until, { day: 'numeric', month: 'long' }))} (douleur signalée dans un bilan)</span></span><button class="btn small secondary" data-action="flag-to-inj" data-id="${f.id}">Déclarer</button></li>`).join('')}
         ${inj.length || flags.length ? '' : '<li class="muted">Aucune blessure en cours.</li>'}</ul>
@@ -985,13 +994,32 @@
 
   /* ================= NUTRITION ================= */
   function renderNutrition() {
-    const today = D.today(), dt = dayTypeOn(today), n = RC.nutritionAdvice(P(), dt);
+    const today = D.today(), dt = dayTypeOn(today), n = RC.nutritionAdvice(P(), dt), tg = FD.targets(P(), dt);
+    const range = (r, u) => h(r[0] + '-' + r[1]) + ' ' + u;
     return `<header class="top"><h1>Nutrition</h1><p class="muted small">${h(D.nice(today))} · ${h(dtName(dt))}</p></header>
-      <section class="card"><h2>Aujourd’hui dans ton assiette</h2><ul class="tips"><li>${h(n.protein)}</li><li>${h(n.carbs)}</li><li>${h(n.water)}</li></ul></section>
-      <section class="card"><h2>🍽️ Mes repas</h2>${foodSummary(today)}<button class="btn" data-action="open-food" data-date="${today}">Noter mes repas</button><p class="hint">Facultatif. Écris simplement ce que tu as mangé, l’app estime les apports.</p></section>
-      <section class="card"><div class="row between"><h2>Mes habitudes</h2><button class="link" data-action="edit-step" data-step="recovery">Modifier</button></div>
-        <p>Score : <b>${n.score}/${RC.NUTRI_Q.length}</b></p><ul class="tips">${n.tips.map(t => `<li>${h(t)}</li>`).join('')}</ul></section>`;
+      <section class="card"><h2>🎯 Mes besoins du jour</h2>${facts([
+        ['🔥', 'Énergie', range(tg.kcal, 'kcal'), 'gold'],
+        ['🍗', 'Protéines', range(n.protG, 'g'), 'sky', '1,6 à 2,2 g par kg'],
+        ['🍚', 'Glucides', range(n.carbsG, 'g'), 'sky', String(n.carbsPerKg[0]) + ' à ' + n.carbsPerKg[1] + ' g par kg'],
+        ['💧', 'Eau', h(n.waterL) + ' L', 'sky', '+ 0,5 L par heure d’effort'],
+      ])}</section>
+      <section class="card"><h2>🍽️ Mes repas</h2>${foodSummary(today) || '<p class="muted small">Rien de noté aujourd’hui.</p>'}<button class="btn" data-action="open-food" data-date="${today}">Noter mes repas</button></section>
+      <section class="card"><div class="row between"><h2>✅ Mes habitudes</h2><button class="link" data-action="edit-step" data-step="recovery">Modifier</button></div>
+        ${facts([['📋', 'Bonnes habitudes', h(n.score) + ' / ' + RC.NUTRI_Q.length, n.score >= RC.NUTRI_Q.length - 1 ? 'green' : n.score >= RC.NUTRI_Q.length / 2 ? 'gold' : 'red']])}
+        ${n.items.length ? `<h3 class="facts-title">À améliorer</h3>${tipRows(n.items)}` : ''}</section>`;
   }
+
+  /* Conseils en lignes courtes : icône + titre ; le détail s'ouvre d'un appui.
+   * items = [{ icon, title, text, tone (ok | warn | bad) }] */
+  function tipRows(items) {
+    return `<div class="tiprows">${items.map(t => t.text
+      ? `<details class="tiprow ${t.tone || ''}"><summary><span class="fi" aria-hidden="true">${t.icon}</span><span>${h(t.title)}</span></summary><p>${h(t.text)}</p></details>`
+      : `<div class="tiprow ${t.tone || ''}"><div class="sum"><span class="fi" aria-hidden="true">${t.icon}</span><span>${h(t.title)}</span></div></div>`).join('')}</div>`;
+  }
+  // Couleur d'une valeur selon la cible : vert dans la cible, or au-dessus, rouge en dessous (journée terminée).
+  const macroColor = (v, r, complete) => v > r[1] ? 'gold' : v >= r[0] ? 'green' : complete ? 'red' : '';
+  // Petites pastilles « 520 kcal · 35 g prot. · … » pour un repas.
+  const macroChips = t => `<div class="mchips"><span class="mchip kcal"><b>${t.kcal}</b> kcal</span><span class="mchip"><b>${Math.round(t.p)}</b> g prot.</span><span class="mchip"><b>${Math.round(t.c)}</b> g gluc.</span><span class="mchip"><b>${Math.round(t.f)}</b> g lip.</span></div>`;
 
   // Onglets internes de « Programme » : Semaine, Suivi, Équipe.
   function progTabs() {
@@ -1263,7 +1291,13 @@
   function foodSummary(date) {
     const d = foodDay(date); if (!d.filled) return '';
     const tg = FD.targets(P(), dayTypeOn(date));
-    return `<p class="small">Journal du jour : <b>${d.t.kcal} kcal</b> sur ${tg.kcal[0]}-${tg.kcal[1]} · <b>${d.t.p} g</b> de protéines sur ${tg.p[0]}-${tg.p[1]} · <b>${d.t.c} g</b> de glucides sur ${tg.c[0]}-${tg.c[1]}</p>`;
+    const complete = date < D.today() || d.filled === 4;
+    return facts([
+      ['📝', 'Repas notés', h(d.filled) + ' / 4', d.filled === 4 ? 'green' : ''],
+      ['🔥', 'Énergie', h(d.t.kcal) + ' kcal', macroColor(d.t.kcal, tg.kcal, complete), 'Cible ' + tg.kcal[0] + '-' + tg.kcal[1] + ' kcal'],
+      ['🍗', 'Protéines', h(Math.round(d.t.p)) + ' g', macroColor(d.t.p, tg.p, complete), 'Cible ' + tg.p[0] + '-' + tg.p[1] + ' g'],
+      ['🍚', 'Glucides', h(Math.round(d.t.c)) + ' g', macroColor(d.t.c, tg.c, complete), 'Cible ' + tg.c[0] + '-' + tg.c[1] + ' g'],
+    ]);
   }
 
   function mealResult(items) {
@@ -1271,8 +1305,8 @@
     const t = FD.totals(items);
     return `<ul class="fitems">${items.map(i => i.unknown
       ? `<li class="unk"><span>❓ ${h(i.raw)}</span><span class="small">non reconnu</span></li>`
-      : `<li><span>${i.product ? '🏷️ ' : ''}${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small">${i.kcal} kcal · ${Math.round(i.p)} g prot.</span></li>`).join('')}</ul>
-      <p class="small meal-tot">Repas : <b>${t.kcal} kcal</b> · ${t.p} g protéines · ${t.c} g glucides · ${t.f} g lipides</p>
+      : `<li><span>${i.product ? '🏷️ ' : ''}${h(i.name)} <span class="muted">· ${i.grams} g</span></span><span class="small nowrap">${i.kcal} kcal</span></li>`).join('')}</ul>
+      ${macroChips(t)}
       ${items.some(i => i.unknown) ? '<p class="hint">Aliment non reconnu : écris-le autrement (voir la liste en bas), ou remplace-le par un aliment proche.</p>' : ''}`;
   }
 
@@ -1280,18 +1314,22 @@
     const d = foodDay(date);
     const dt = dayTypeOn(date);
     const tg = FD.targets(P(), dt);
-    if (!d.filled) return `<p class="muted small">Note au moins un repas pour voir le total de la journée.</p><p class="small">Besoins estimés (${h(dtName(dt))}) : ${tg.kcal[0]}-${tg.kcal[1]} kcal · ${tg.p[0]}-${tg.p[1]} g protéines · ${tg.c[0]}-${tg.c[1]} g glucides.</p>`;
+    if (!d.filled) return `<p class="muted small">Note au moins un repas pour voir le total. Tes besoins pour un ${h(dtName(dt))} :</p>${facts([
+      ['🔥', 'Énergie', h(tg.kcal[0] + '-' + tg.kcal[1]) + ' kcal', 'gold'],
+      ['🍗', 'Protéines', h(tg.p[0] + '-' + tg.p[1]) + ' g', 'sky'],
+      ['🍚', 'Glucides', h(tg.c[0] + '-' + tg.c[1]) + ' g', 'sky'],
+    ])}`;
     const complete = date < D.today() || d.filled === 4;
     const bar = (label, v, r, unit) => {
       const pct = Math.min(100, Math.round(100 * v / r[1]));
       const cls = v < r[0] ? (complete ? 'low' : 'mid') : v > r[1] ? 'high' : 'ok';
-      return `<div class="nbar"><div class="row between"><span>${label}</span><span><b>${v}</b> / ${r[0]}-${r[1]} ${unit}</span></div><div class="track"><div class="fill ${cls}" style="width:${pct}%"></div><div class="mark" style="left:${Math.round(100 * r[0] / r[1])}%"></div></div></div>`;
+      return `<div class="nbar"><div class="row between"><span>${label}</span><span><b class="${macroColor(v, r, complete)}">${Math.round(v)} ${unit}</b> <span class="muted small">/ ${r[0]}-${r[1]}</span></span></div><div class="track"><div class="fill ${cls}" style="width:${pct}%"></div><div class="mark" style="left:${Math.round(100 * r[0] / r[1])}%"></div></div></div>`;
     };
     const mainMeals = d.meals.filter(m => m.k !== 'snack' && m.filled).map(m => ({ label: m.label, p: m.t.p }));
     const adv = FD.advice(d.t, tg, dt, complete, mainMeals);
     return `${bar('Énergie', d.t.kcal, tg.kcal, 'kcal')}${bar('Protéines', d.t.p, tg.p, 'g')}${bar('Glucides', d.t.c, tg.c, 'g')}${bar('Lipides', d.t.f, tg.f, 'g')}
-      <p class="hint">Besoins estimés pour un ${h(dtName(dt))}, d’après ton poids, ta taille, ton âge et ton activité. ${complete ? '' : 'Journée en cours : le bilan complet s’affiche quand les 4 repas sont notés.'}</p>
-      ${adv.length ? `<ul class="tips">${adv.map(a => `<li>${h(a)}</li>`).join('')}</ul>` : ''}`;
+      ${adv.length ? `<h3 class="facts-title">Mes conseils</h3>${tipRows(adv)}` : ''}
+      <p class="hint">Besoins estimés pour un ${h(dtName(dt))}, d’après ton profil.${complete ? '' : ' Bilan complet quand les 4 repas sont notés.'}</p>`;
   }
   const dtName = dt => ({ match: 'jour de match', veille: 'veille de match', entrainement: 'jour d’entraînement', repos: 'jour de repos' }[dt] || 'jour d’entraînement');
 
@@ -1302,7 +1340,11 @@
     return `<header class="top row between"><button class="icon" data-action="food-day" data-d="-1">◀</button>
         <div class="center"><h1>Mes repas</h1><p class="muted small">${h(D.nice(date))}</p></div>
         <button class="icon" data-action="food-day" data-d="1" ${isToday ? 'disabled' : ''}>▶</button></header>
-      <div class="card info small">Facultatif. Écris ce que tu as mangé, avec des quantités approximatives (« 2 œufs », « 150 g de riz », « 1 bol de muesli », « 1 cs d’huile »). Sans quantité, l’app compte une portion moyenne. Les valeurs sont des estimations.<br>Pour un produit emballé, appuie sur <b>📷 Scanner</b> : l’app lit le code-barres et récupère les valeurs exactes de l’étiquette.</div>
+      <details class="card info small howto"><summary>Comment ça marche ?</summary><ol class="steps">
+        <li><b>Écris ce que tu as mangé</b>, avec une quantité si tu la connais : « 2 œufs », « 150 g de riz ».</li>
+        <li><b>📷 Scanne</b> un produit emballé pour avoir les valeurs exactes de l’étiquette.</li>
+        <li><b>Regarde le total</b> en bas : vert = dans ta cible.</li></ol>
+        <p class="hint">Sans quantité, l’app compte une portion moyenne. Valeurs estimées.</p></details>
       ${FD.MEALS.map(([k, label, ex]) => `<div class="card meal"><h2>${label}</h2>
         <textarea data-meal="${k}" rows="2" placeholder="Ex. : ${h(ex)}">${h(m[k] || '')}</textarea>
         <div class="row meal-tools"><button class="btn secondary small" data-action="prod-scan" data-meal="${k}">📷 Scanner</button><button class="btn secondary small" data-action="prod-find" data-meal="${k}">🔍 Chercher</button></div>
@@ -1545,13 +1587,12 @@
       const d = D.add(today, -k); const r = RC.readiness(state.wellness[d]);
       bars.push(`<div class="bar" title="${d}"><div class="${r ? r.level : ''}" style="height:${r ? r.score : 0}%"></div><span>${D.parse(d).getDate()}</span></div>`);
     }
-    const lifts = [['squat', 'Squat'], ['bench', 'Développé couché'], ['deadlift', 'Soulevé de terre']];
     const tests = RC.TESTS.map(t => {
       const hist = state.tests.filter(x => x.test === t.id).sort((a, b) => a.date.localeCompare(b.date));
       if (!hist.length) return '';
       const last = hist[hist.length - 1];
       const best = t.better === 'low' ? Math.min(...hist.map(x => x.value)) : Math.max(...hist.map(x => x.value));
-      return `<li><span><b>${h(t.label)}</b><br><span class="small muted">Dernier : ${h(last.value)} ${h(t.unit)} (${h(D.nice(last.date, { day: 'numeric', month: 'short' }))}) · Record : ${h(best)} ${h(t.unit)}</span></span>${sparkline(hist.map(x => x.value))}</li>`;
+      return `<li class="testrow"><span><b>${h(t.label)}</b><span class="tvals"><span class="mchip"><b>${h(last.value)}</b> ${h(t.unit)} · ${h(D.nice(last.date, { day: 'numeric', month: 'short' }))}</span><span class="mchip kcal">🏆 <b>${h(best)}</b> ${h(t.unit)}</span></span></span>${sparkline(hist.map(x => x.value))}</li>`;
     }).join('');
     const recent = state.logs.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
     const tl = RC.trainingLoad(state, today);
@@ -1561,20 +1602,20 @@
     const feelIcon = f => (FEELS.find(x => x[0] === Number(f)) || [])[1] || '';
     const painTxt = l => { const n = (l.pains || []).length + Object.values(l.pain || {}).filter(v => v >= 4).length; return n ? ' · douleur' + (n > 1 ? 's' : '') : ''; };
     return `${progTabs()}<header class="top"><h1>Suivi</h1></header>
-      <div class="card"><h2>Assiduité (4 semaines)</h2><div class="adh">${weeks.length ? '' : '<p class="muted small">Disponible après votre première semaine.</p>'}${weeks.map(w => `<div><b>${w.done}/${w.planned}</b><span class="small muted">sem. du ${D.parse(w.mon).getDate()}/${D.parse(w.mon).getMonth() + 1}</span></div>`).join('')}</div></div>
-      <div class="card"><h2>Charge d’entraînement</h2>
+      <div class="card"><h2>📅 Assiduité (4 semaines)</h2>${weeks.length ? facts(weeks.map(w => ['🗓️', 'Sem. du ' + D.parse(w.mon).getDate() + '/' + (D.parse(w.mon).getMonth() + 1), h(w.done) + ' / ' + h(w.planned), !w.planned ? '' : w.done >= w.planned ? 'green' : w.done >= w.planned / 2 ? 'gold' : 'red', 'séances faites']))  : '<p class="muted small">Disponible après ta première semaine.</p>'}</div>
+      <div class="card"><h2>📊 Charge d’entraînement</h2>
         <div class="bars wk">${tl.weeks.map(w => `<div class="bar"><div class="ok" style="height:${Math.round(100 * w.load / maxW)}%"></div><span>${w.load}</span></div>`).join('')}</div>
-        <p class="small">${tlTxt}</p>
-        <p class="hint">Charge = effort ressenti (1-10) × durée en minutes, pour les séances perso, les entraînements d’équipe et les matchs. Une hausse de plus de 50 % en une semaine augmente le risque de blessure.</p></div>
-      <div class="card"><h2>Charges maximales estimées</h2><ul class="list">${lifts.map(([k, l]) => `<li><span>${l}</span><b>${RC.currentMax(state, k) || '—'} kg</b></li>`).join('')}</ul>
-        <p class="hint">Calcul à partir de vos séries des 6 dernières semaines (formule d'Epley) et de l'effort ressenti (RPE).</p></div>
-      <div class="card"><h2>Tests physiques</h2>
+        ${tl.ratio == null ? `<p class="muted small">${tlTxt}</p>` : facts([['⚖️', '7 derniers jours', h(tl.ratio.toFixed(2).replace('.', ',')) + ' ×', { pic: 'red', hausse: 'gold', baisse: 'sky', ok: 'green' }[tl.level], { pic: 'Hausse trop rapide : séances perso allégées', hausse: 'Hausse marquée : surveille ta fatigue', baisse: 'En baisse : normal en semaine allégée', ok: 'Progression maîtrisée' }[tl.level]]])}
+        <details class="hint"><summary>Comment c’est calculé ?</summary>Charge = effort ressenti (1-10) × durée en minutes, pour les séances perso, les entraînements d’équipe et les matchs. Le chiffre compare ta semaine à ta charge habituelle. Une hausse de plus de 50 % en une semaine augmente le risque de blessure.</details></div>
+      <div class="card"><h2>🏋️ Charges maximales estimées</h2>${facts([['🦵', 'Squat', 'squat'], ['💪', 'Développé couché', 'bench'], ['🏋️', 'Soulevé de terre', 'deadlift']].map(([i, l, k]) => { const v = RC.currentMax(state, k); return [i, l, v ? h(v) + ' kg' : '—', 'sky']; }))}
+        <p class="hint">Estimées à partir de tes séries des 6 dernières semaines (formule d'Epley) et de l'effort ressenti.</p></div>
+      <div class="card"><h2>⏱️ Tests physiques</h2>
         <div class="row"><select id="t-test">${RC.TESTS.map(t => opt(t.id, t.label + ' (' + t.unit + ')')).join('')}</select></div>
         <div class="row"><input id="t-val" type="number" step="0.01" inputmode="decimal" placeholder="Résultat"><input id="t-date" type="date" value="${today}"></div>
         <p class="hint" id="t-proto">${h(RC.TESTS[0].protocol)}</p>
         <button class="btn secondary" data-action="add-test">Ajouter le résultat</button>
         <ul class="list">${tests || '<li class="muted">Aucun test enregistré. Conseil : tests au début de la préparation, à la fin du bloc de force et avant la reprise des matchs.</li>'}</ul></div>
-      <div class="card"><h2>Dernières séances</h2><ul class="list">${recent.map(l => `<li><span>${h(sessLabel(l.type))} ${feelIcon(l.feel)}<br><span class="small muted">${h(D.nice(l.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${l.rpe ? ' · effort ' + l.rpe + '/10' : ''}${l.minutes ? ' · ' + l.minutes + ' min' : ''}${painTxt(l)}</span>${l.note ? `<br><span class="small">« ${h(l.note)} »</span>` : ''}</span><button class="btn small secondary" data-action="${isTeamLog(l.type) ? 'open-debrief' : 'open-session'}" data-date="${l.date}" data-type="${l.type}">Voir</button></li>`).join('') || '<li class="muted">Aucune séance enregistrée.</li>'}</ul></div>`;
+      <div class="card"><h2>🕘 Dernières séances</h2><ul class="list">${recent.map(l => `<li><span>${h(sessLabel(l.type))} ${feelIcon(l.feel)}<br><span class="small muted">${h(D.nice(l.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${l.rpe ? ' · effort ' + l.rpe + '/10' : ''}${l.minutes ? ' · ' + l.minutes + ' min' : ''}${painTxt(l)}</span>${l.note ? `<br><span class="small">« ${h(l.note)} »</span>` : ''}</span><button class="btn small secondary" data-action="${isTeamLog(l.type) ? 'open-debrief' : 'open-session'}" data-date="${l.date}" data-type="${l.type}">Voir</button></li>`).join('') || '<li class="muted">Aucune séance enregistrée.</li>'}</ul></div>`;
   }
 
   // Bandeau : photo du sport du joueur (js/photos.js). Sans réseau ni cache : simple dégradé aux couleurs du club.
@@ -1600,7 +1641,10 @@
       ${sec('Programme importé', 'program', programSummary())}
       ${`<div class="card"><div class="row between"><h2>Blessures</h2><button class="link" data-action="tab" data-tab="health">Gérer dans Santé</button></div>`}${`<ul class="list">${p.injuries.map(i => `<li><span>${h(RC.injLabel(i))}<br><span class="small muted">${h(RC.STAGE[i.stage].label)} · douleur ${h(i.pain)}/10${i.active === false ? ' · guérie' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul></div>`}
       ${sec('Sommeil', 'recovery', `<ul class="tips">${sl.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
-      ${sec('Alimentation', 'recovery', `<p>Score : <b>${n.score}/${RC.NUTRI_Q.length}</b></p><ul class="tips"><li>${h(n.protein)}</li>${n.tips.map(t => `<li>${h(t)}</li>`).join('')}</ul>`)}
+      ${sec('Alimentation', 'recovery', facts([
+        ['📋', 'Bonnes habitudes', h(n.score) + ' / ' + RC.NUTRI_Q.length, n.score >= RC.NUTRI_Q.length - 1 ? 'green' : n.score >= RC.NUTRI_Q.length / 2 ? 'gold' : 'red'],
+        ['🍗', 'Protéines', h(n.protG[0] + '-' + n.protG[1]) + ' g / jour', 'sky'],
+      ]) + (n.items.length ? tipRows(n.items) : ''))}
       ${sec('Expérience & charges', 5, maxesFacts())}
       <div class="card"><h2>Bibliothèque d'exercices</h2><button class="btn secondary" data-action="library">Ouvrir la bibliothèque (${RC.EXOS.length} exercices)</button></div>
       ${roleSwitchCard()}
@@ -2040,7 +2084,7 @@
         <p class="small">${s.program ? (s.program.team ? '📋 Suit ton programme « ' + h(s.program.title) + ' »' : '📋 Suit son propre programme') : '⚙️ Suit le programme créé par l’app'}</p></div>
       <div class="card"><h2>Blessures et douleurs</h2><ul class="list">${(s.injuries || []).map(i => `<li><span>${h(i.label)}<br><span class="small muted">${h((RC.STAGE[i.stage] || {}).label || i.stage)} · douleur ${h(i.pain)}/10${i.temp && i.until ? ' · ménagée jusqu’au ' + h(D.nice(i.until, { day: 'numeric', month: 'short' })) : ''}</span></span></li>`).join('') || '<li class="muted">Aucune</li>'}</ul></div>
       <div class="card"><h2>Charges maximales estimées</h2><ul class="list"><li><span>Squat</span><b>${h(mx.squat || '—')} kg</b></li><li><span>Développé couché</span><b>${h(mx.bench || '—')} kg</b></li><li><span>Soulevé de terre</span><b>${h(mx.deadlift || '—')} kg</b></li><li><span>Tractions</span><b>${h(mx.pullups || '—')}</b></li></ul></div>
-      <div class="card"><h2>Tests physiques</h2><ul class="list">${tests || '<li class="muted">Aucun test enregistré.</li>'}</ul></div>
+      <div class="card"><h2>⏱️ Tests physiques</h2><ul class="list">${tests || '<li class="muted">Aucun test enregistré.</li>'}</ul></div>
       <div class="card"><h2>Séances (6 semaines)</h2><ul class="list">${(s.sessions || []).slice(0, 30).map(x => `<li><span>${h(x.label)} ${feelIcon(x.feel)}<br><span class="small muted">${h(D.nice(x.date, { weekday: 'short', day: 'numeric', month: 'short' }))}${x.rpe ? ' · effort ' + x.rpe + '/10' : ''}${x.minutes ? ' · ' + x.minutes + ' min' : ''}${x.part === 'absent' ? ' · absent' : ''}${x.total ? ' · ' + x.done + '/' + x.total + ' exercices' : ''}${x.maxPain >= 4 ? ' · <span class="trend down">douleur ' + x.maxPain + '/10' + (x.painZones && x.painZones.length ? ' (' + h(x.painZones.join(', ')) + ')' : '') + '</span>' : ''}</span></span></li>`).join('') || '<li class="muted">Aucune séance.</li>'}</ul></div>
       <button class="btn danger" data-action="c-remove" data-id="${m.user_id}">Retirer de l’équipe</button>`;
   }
