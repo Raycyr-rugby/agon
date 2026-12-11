@@ -1,6 +1,6 @@
 /* Service worker : l'application fonctionne hors ligne. Changer la version à chaque mise à jour. */
 const CACHE = 'agon-v24';
-const FILES = ['./', './index.html', './css/style.css', './js/exercises.js', './js/engine.js', './js/program.js', './js/foods.js', './js/products.js', './js/config.js', './js/research.js', './js/team.js', './js/cloud.js', './privacy.html', './js/app.js', './js/i18n.js', './js/i18n/en.js', './js/i18n/en-app.js', './js/i18n/en-exercises.js', './js/settings.js', './js/art.js', './js/photos.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', './img/intro.jpg'];
+const FILES = ['./', './index.html', './css/style.css', './js/exercises.js', './js/engine.js', './js/program.js', './js/foods.js', './js/products.js', './js/config.js', './js/research.js', './js/team.js', './js/cloud.js', './privacy.html', './js/app.js', './js/i18n.js', './js/i18n/en.js', './js/i18n/en-app.js', './js/i18n/en-exercises.js', './js/i18n/en-foods.js', './js/settings.js', './js/art.js', './js/photos.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', './img/intro.jpg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

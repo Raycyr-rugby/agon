@@ -206,7 +206,13 @@
   F('biere|bieres', 43, 0.4, 3.5, 0, 330, null, { verre: 330, chope: 500, pinte: 500 });
   F('vin|vin rouge|vin blanc|rose', 85, 0.1, 2.6, 0, 125, null, { verre: 125 });
 
-  /* ---------- Lecture du texte ---------- */
+  // Noms anglais (js/i18n/en-foods.js) : ajoutés aux alias, le premier devient le nom affiché en anglais.
+  const EN_NAMES = RC.FOODS_EN || {};
+  FOODS.forEach(f => { const en = EN_NAMES[f.id]; if (en) { const list = en.split('|'); f.nameEn = list[0]; f.aliases = f.aliases.concat(list); } });
+  const isEn = () => !!(RC.i18n && RC.i18n.lang === 'en');
+  const label = f => (isEn() && f.nameEn) || f.name;
+
+  /* ---------- Lecture du texte (français ou anglais) ---------- */
   const norm = s => String(s || '').toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/['’]/g, ' ').replace(/[^a-z0-9.,/½ ]/g, ' ').replace(/\s+/g, ' ').trim();
   const sing = w => (w.length > 3 ? w.replace(/(s|x)$/, '') : w);
@@ -228,24 +234,26 @@
     }).filter(a => a.k).sort((a, b) => b.k.length - a.k.length);
   }
 
-  const NUM_WORDS = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, dix: 10, demi: 0.5, demie: 0.5, quart: 0.25, '½': 0.5 };
+  const NUM_WORDS = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, dix: 10, demi: 0.5, demie: 0.5, quart: 0.25, '½': 0.5,
+    a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, seven: 7, eight: 8, nine: 9, ten: 10, half: 0.5, quarter: 0.25 };
   // Unités : [écritures possibles (normalisées, au singulier), nom interne, grammes par défaut (null = portion ou pièce de l'aliment)]
   const UNITS = [
-    [['cuillere a soupe', 'cuilleres a soupe', 'c a soupe', 'c. a s', 'c.a.s', 'cas', 'cs', 'cuillere'], 'cs', 15],
-    [['cuillere a cafe', 'cuilleres a cafe', 'c a cafe', 'c. a c', 'c.a.c', 'cac', 'cc'], 'cc', 5],
-    [['kilo', 'kg'], 'kg', 1000], [['gramme', 'gr', 'g'], 'g', 1],
-    [['ml'], 'ml', 1], [['cl'], 'cl', 10], [['dl'], 'dl', 100], [['litre', 'l'], 'l', 1000],
-    [['tranche'], 'tranche', 30], [['bol'], 'bol', 250], [['verre'], 'verre', 200], [['tasse'], 'tasse', 150],
-    [['assiette'], 'assiette', 250], [['poignee'], 'poignee', 30], [['portion'], 'portion', null],
-    [['pot'], 'pot', 125], [['canette'], 'canette', 330], [['bouteille'], 'bouteille', 500], [['boite'], 'boite', 120],
-    [['part'], 'part', null], [['piece', 'unite'], 'piece', null], [['carre'], 'carre', 5], [['boule'], 'boule', 50],
-    [['dose', 'scoop', 'mesure'], 'dose', 30], [['morceau'], 'morceau', 5], [['paquet', 'sachet'], 'paquet', 45],
-    [['tablette'], 'tablette', 100], [['chope', 'pinte'], 'chope', 500],
+    [['cuillere a soupe', 'cuilleres a soupe', 'c a soupe', 'c. a s', 'c.a.s', 'cas', 'cs', 'cuillere', 'tablespoon', 'tbsp', 'tbs'], 'cs', 15],
+    [['cuillere a cafe', 'cuilleres a cafe', 'c a cafe', 'c. a c', 'c.a.c', 'cac', 'cc', 'teaspoon', 'tsp'], 'cc', 5],
+    [['kilo', 'kg'], 'kg', 1000], [['gramme', 'gr', 'g', 'gram'], 'g', 1],
+    [['ml'], 'ml', 1], [['cl'], 'cl', 10], [['dl'], 'dl', 100], [['litre', 'l', 'liter'], 'l', 1000],
+    [['ounce', 'oz'], 'oz', 28], [['pound', 'lb'], 'lb', 454],
+    [['tranche', 'slice'], 'tranche', 30], [['bol', 'bowl'], 'bol', 250], [['verre', 'glass', 'glasse'], 'verre', 200], [['tasse', 'cup', 'mug'], 'tasse', 150],
+    [['assiette', 'plate', 'plateful'], 'assiette', 250], [['poignee', 'handful'], 'poignee', 30], [['portion', 'serving'], 'portion', null],
+    [['pot', 'tub'], 'pot', 125], [['canette', 'can'], 'canette', 330], [['bouteille', 'bottle'], 'bouteille', 500], [['boite', 'tin', 'box'], 'boite', 120],
+    [['part'], 'part', null], [['piece', 'unite'], 'piece', null], [['carre', 'square'], 'carre', 5], [['boule'], 'boule', 50],
+    [['dose', 'scoop', 'mesure'], 'dose', 30], [['morceau', 'chunk'], 'morceau', 5], [['paquet', 'sachet', 'packet', 'pack', 'bag'], 'paquet', 45],
+    [['tablette', 'bar'], 'tablette', 100], [['chope', 'pinte', 'pint'], 'chope', 500],
   ];
   const UNIT_FORMS = [];
   UNITS.forEach(([forms, id, g]) => forms.forEach(f => UNIT_FORMS.push({ f: key(f), id, g })));
   UNIT_FORMS.sort((a, b) => b.f.length - a.f.length);
-  const SIZES = { petit: 0.7, petite: 0.7, grand: 1.4, grande: 1.4, gros: 1.4, grosse: 1.4, demi: 0.5 };
+  const SIZES = { petit: 0.7, petite: 0.7, grand: 1.4, grande: 1.4, gros: 1.4, grosse: 1.4, demi: 0.5, small: 0.7, large: 1.4, big: 1.4 };
 
   function toNum(s) {
     if (s == null) return null;
@@ -279,6 +287,8 @@
       qty = toNum(words.shift());
       if (words.length && (words[0] === 'demi' || words[0] === 'demie')) { qty = (qty || 1) * 0.5; words.shift(); }
       else if (words.length && words[0] === 'et' && words[1] === 'demi') { qty += 0.5; words.splice(0, 2); }
+      else if (words[0] === 'and' && words[1] === 'a' && words[2] === 'half') { qty += 0.5; words.splice(0, 3); } // « 1 and a half »
+      else if ((words[0] === 'a' || words[0] === 'an') && NUM_WORDS[words[1]] < 1) { qty *= NUM_WORDS[words[1]]; words.splice(0, 2); } // « half a »
     }
     // « 150g » collé
     if (qty == null && words.length && /^\d+([.,]\d+)?[a-z]+$/.test(words[0])) {
@@ -302,9 +312,9 @@
         if (u || !m[2].trim()) { qty = toNum(m[1]); unit = u || null; rest = rest.slice(0, m.index).trim(); }
       }
     }
-    rest = rest.replace(/^(de |du |des |d |la |le |les |l )+/, '');
+    rest = rest.replace(/^(de |du |des |d |la |le |les |l |of |the |some )+/, '');
     rest.split(' ').forEach(w => { if (SIZES[w] && w !== 'demi') factor *= SIZES[w]; });
-    rest = rest.replace(/^(de |du |des |d )+/, '');
+    rest = rest.replace(/^(de |du |des |d |of )+/, '');
     const foods = findFoods(rest);
     if (!foods.length) return [{ raw: raw.trim(), unknown: true }];
     return foods.map((food, n) => build(raw, food, n === 0 ? qty : null, n === 0 ? unit : null, factor));
@@ -321,25 +331,26 @@
     } else grams = food.portion;
     grams = Math.round(grams * factor);
     const r = x => Math.round(x * grams / 100 * 10) / 10;
-    return { raw: raw.trim(), food: food.id, name: food.name, product: !!food.product, grams, kcal: Math.round(food.kcal * grams / 100), p: r(food.p), c: r(food.c), f: r(food.f) };
+    return { raw: raw.trim(), food: food.id, name: label(food), product: !!food.product, grams, kcal: Math.round(food.kcal * grams / 100), p: r(food.p), c: r(food.c), f: r(food.f) };
   }
 
   // Séparer un repas en éléments : virgules (pas les décimales), retours à la ligne, « et », « avec », « + ».
-  const splitMeal = text => (text && text.trim()) ? text.split(/\n|;|\+|,(?!\d)| et (?!demi)| avec | & /i).map(s => s.trim()).filter(Boolean) : [];
+  const splitMeal = text => (text && text.trim()) ? text.split(/\n|;|\+|,(?!\d)| et (?!demi)| avec | & | and (?!a half)| with /i).map(s => s.trim()).filter(Boolean) : [];
   function parseMeal(text) { return splitMeal(text).flatMap(parseItem); }
 
   // Multiplier les quantités d'un texte de repas (plat enregistré pris en plus grande ou plus petite portion).
   // On garde l'écriture de l'utilisateur : « 2 œufs » ×1,5 → « 3 œufs », « riz 200g » ×0,5 → « riz 100g ».
   const fmt = n => String(Math.round(n * 100) / 100).replace('.', ',');
-  const NUM_RE = '(\\d+(?:[.,]\\d+)?|\\d+\\/\\d+|½|une?|deux|trois|quatre|cinq|six|sept|huit|dix|demie?)';
+  const NUM_RE = '(\\d+(?:[.,]\\d+)?|\\d+\\/\\d+|½|une?|deux|trois|quatre|cinq|six|sept|huit|dix|demie?|an?|one|two|three|four|five|seven|eight|nine|ten|half)';
   function scaleMeal(text, m) {
     if (!(m > 0) || m === 1) return splitMeal(text).join(', ');
     return splitMeal(text).map(chunk => {
       // « pâtes bolognaise » = deux aliments : seule la première quantité serait multipliée, on écrit chacun en grammes.
       const items = parseItem(chunk);
       if (items.length > 1 && !items.some(i => i.unknown)) return items.map(i => `${Math.round(i.grams * m)} g ${i.name}`).join(', ');
-      const lead = new RegExp('^' + NUM_RE + '(?=\\s|[a-zA-Z]|$)', 'i').exec(chunk);
-      if (lead) return fmt(toNum(lead[1].toLowerCase()) * m) + chunk.slice(lead[0].length);
+      // Chiffre collé à l'unité (« 150g ») accepté ; un mot-nombre (« une », « a ») doit être suivi d'un espace.
+      const lead = new RegExp('^(?:(\\d+(?:[.,]\\d+)?|\\d+\\/\\d+|½)(?=\\s|[a-zA-Z]|$)|' + NUM_RE + '(?=\\s|$))', 'i').exec(chunk);
+      if (lead) return fmt(toNum((lead[1] || lead[2]).toLowerCase()) * m) + chunk.slice(lead[0].length);
       const tail = /(^|\s)(x ?)?(\d+(?:[.,]\d+)?)(\s?[a-zA-Z.]*)$/.exec(chunk);
       if (tail) return chunk.slice(0, tail.index) + tail[1] + (tail[2] || '') + fmt(toNum(tail[3]) * m) + tail[4];
       return fmt(m) + ' ' + chunk;
@@ -391,5 +402,5 @@
     return out;
   }
 
-  RC.food = { FOODS, BY_ID, MEALS, parseMeal, parseItem, splitMeal, scaleMeal, totals, targets, advice, norm, key, setProducts };
+  RC.food = { label, FOODS, BY_ID, MEALS, parseMeal, parseItem, splitMeal, scaleMeal, totals, targets, advice, norm, key, setProducts };
 })();
