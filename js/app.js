@@ -587,7 +587,6 @@
   function renderIntro() {
     return `<section class="intro">
       <div class="intro-bg"></div>
-      <a class="credit" href="https://unsplash.com/photos/b8qifc7x9AY" target="_blank" rel="noopener">${_t('Photo : sporlab / Unsplash')}</a>
       <div class="intro-content">
         <h1 class="logo">${APP_NAME}</h1>
         <p class="tagline">${_t('Ton préparateur physique de poche.')}</p>
