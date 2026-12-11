@@ -26,6 +26,7 @@ Ouvrir ensuite http://localhost:8765.
 | `js/i18n/en-app.js` | Traductions anglaises de tous les écrans et des messages du moteur (`_t()` dans le code = même fonction que `t()`) |
 | `js/i18n/en-exercises.js` | Bibliothèque d'exercices en anglais, par identifiant ; appliquée au chargement si la langue est l'anglais (`js/exercises.js` reste en français) |
 | `js/settings.js` | Paramètres (langue, compte, rôle, installation, données, à propos), questions fréquentes, contact et « Donner mon avis » |
+| `tools/icone/` | Icône de l'appli, écran de lancement et bandeau d'accueil (couronne de laurier + Alpha) : sources et export PNG |
 | `sw.js` | Fonctionnement hors ligne. Changer `CACHE` à chaque mise à jour |
 
 ## Règles principales du moteur

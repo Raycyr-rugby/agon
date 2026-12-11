@@ -247,7 +247,6 @@
     "Choisissez au moins un format.": "Choose at least one format.",
     "Choisissez votre poste principal.": "Choose your main position.",
     "Indiquez au moins un jour disponible pour une séance seul.": "Choose at least one day available for a solo session.",
-    "Photo : sporlab / Unsplash": "Photo: sporlab / Unsplash",
     "Programme adapté à ton poste et à ta saison": "A programme tailored to your position and your season",
     "Séances ajustées à tes blessures et à ta forme": "Sessions adjusted to your injuries and how you feel",
     "Préparateur physique ? Partage tes programmes et suis ton équipe": "S&C coach? Share your programmes and follow your team",

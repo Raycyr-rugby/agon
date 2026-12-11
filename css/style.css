@@ -168,12 +168,18 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
 ol.steps { padding-left: 20px; margin: 8px 0 0; } ol.steps li { margin: 6px 0; }
 .card.install { border-color: var(--accent); background: linear-gradient(135deg, #0f3d66, #0c2640); }
 
+/* ===== Écran de lancement (dans index.html, remplacé au premier affichage) ===== */
+.splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: radial-gradient(circle at 50% 42%, #11406b, #061727 70%); }
+.splash img { width: min(48vw, 220px); height: auto; animation: splash-in .6s ease-out both; }
+.splash .logo { font-size: 2.6rem; font-weight: 800; margin: 0; animation: splash-in .6s .15s ease-out both; }
+@keyframes splash-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+
 /* ===== Page d'accueil plein écran ===== */
 .intro { position: fixed; inset: 0; overflow: hidden; z-index: 30; background: #061727; }
 .intro-bg, .intro-bg svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.intro-bg { bottom: auto; height: min(80vw, 62%); background: #fff url("../img/intro.jpg") 46% 100% / 120% auto no-repeat; }
+.intro-bg { bottom: auto; height: min(120vw, 56%); background: #061727 url("../img/intro.svg") 50% 50% / auto 100% no-repeat; }
 .intro-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(6, 23, 39, 0) 75%, #061727); }
-.intro .credit { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 10px; font-size: .7rem; color: rgba(2, 44, 76, .75); text-decoration: none; z-index: 1; }
 .intro-content { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 22px calc(24px + env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, rgba(6, 23, 39, 0) 0%, rgba(6, 23, 39, .9) 22%, #061727 45%); text-align: center; max-width: 640px; margin: 0 auto; }
 .intro .logo { font-size: 3rem; margin: 0; line-height: 1; }
@@ -240,7 +246,7 @@ button.icon[disabled] { opacity: .3; }
 
 /* ===== Connexion ===== */
 .authpage { min-height: 100vh; display: flex; flex-direction: column; margin: -16px -14px -90px; }
-.auth-photo { height: min(62vw, 34vh); background: #fff url("../img/intro.jpg") 46% 100% / cover no-repeat; position: relative; }
+.auth-photo { height: min(62vw, 34vh); background: #061727 url("../img/intro.svg") 50% 50% / auto 100% no-repeat; position: relative; }
 .auth-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(6, 23, 39, 0) 60%, #061727); }
 .auth-box { padding: 0 18px calc(32px + env(safe-area-inset-bottom)); max-width: 520px; width: 100%; margin: -24px auto 0; position: relative; }
 .auth-box .logo { font-size: 2.6rem; margin: 0; text-align: center; }
